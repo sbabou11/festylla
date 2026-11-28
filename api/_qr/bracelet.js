@@ -78,6 +78,8 @@ const vueBracelet = (b) => b ? {
   numero: b.numero, statut: b.statut, motif: b.bloqueMotif || null,
   prenom: b.prenom || '', mineur: !!b.mineur, avecCode: !!b.codeHash, plafondJour: b.plafondJour || null,
   relieMs: b.relieMs || null, bloqueMs: b.bloqueMs || null,
+  // Alertes au titulaire (28/11/2026) : par défaut à chaque achat et plafond presque atteint
+  alertes: { achat: b.alertes?.achat !== false, plafond: b.alertes?.plafond !== false, refus: b.alertes?.refus === true },
 } : null
 
 /** Numéro affiché : « K7Q3 PX9M » */

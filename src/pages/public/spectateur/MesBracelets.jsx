@@ -17,6 +17,7 @@ import QrScanner from '../../../components/QrScanner'
 import { Badge, Button, CodeInput, toast } from '../../../ui'
 import { apiFetch } from '../../../firebase/session'
 import { lireBracelet, erreurCode, numeroAffiche } from '../../../utils/bracelet'
+import { obtenirJeton, jetonMemorise, memoriserJeton, raisonSansAlertes } from '../../../utils/alertesTelephone'
 import s from './BraceletSecours.module.css'
 
 export const MAX_BRACELETS = 6
@@ -43,7 +44,9 @@ function useAppel(eventId, demo) {
     if (body.action === 'bracelet-modifier' && b) Object.assign(b, { prenom: body.prenom ?? b.prenom, mineur: body.mineur ?? b.mineur, plafondJour: body.plafondJour ?? null })
     if (body.action === 'bracelet-code' && b) b.avecCode = body.code !== null
     if (body.action === 'bracelet-bloquer' && b) Object.assign(b, { statut: 'bloque', motif: 'perdu', bloqueMs: Date.now() })
-    return { bracelets: liste.map(x => ({ ...x })) }
+    if (body.action === 'bracelet-alertes' && b) b.alertes = { achat: body.achat, plafond: body.plafond, refus: body.refus }
+    if (body.action === 'bracelet-alertes-telephone') useAppel.telephones = body.retirer ? 0 : 1
+    return { bracelets: liste.map(x => ({ alertes: { achat: true, plafond: true, refus: false }, ...x })), telephones: useAppel.telephones || 0 }
   }, [eventId, demo])
 }
 
@@ -51,12 +54,13 @@ function useAppel(eventId, demo) {
 export function useBracelets(eventId, demo = false, compte = '') {
   const appel = useAppel(eventId, demo)
   const [bracelets, setBracelets] = useState(undefined)
+  const [telephones, setTelephones] = useState(0)   // téléphones qui reçoivent les alertes (28/11/2026)
   const recharger = useCallback(() => appel({ action: 'bracelet-etat' })
-    .then(r => setBracelets(r.bracelets || (r.bracelet ? [r.bracelet] : [])))
+    .then(r => { setBracelets(r.bracelets || (r.bracelet ? [r.bracelet] : [])); setTelephones(r.telephones || 0) })
     .catch(() => setBracelets(b => b || [])), [appel])
   // compte : rechargé quand l'espace s'ouvre ou change de compte
   useEffect(() => { if (compte) recharger(); else setBracelets(undefined) }, [recharger, compte])
-  return { bracelets, setBracelets, appel, recharger }
+  return { bracelets, setBracelets, appel, recharger, telephones, setTelephones, eventId, compte, demo }
 }
 
 export const nomBracelet = (b) => b?.prenom || `Bracelet ${numeroAffiche(b?.numero)}`
@@ -90,7 +94,10 @@ const VIDE = { prenom: '', mineur: false, avecCode: true, plafond: '' }
 /** solde : solde du compte déjà mis en forme (« 27,50 € ») */
 export default function MesBracelets({ solde, etat }) {
   // etat : useBracelets() de la page, partagé avec la carte de l'accueil
-  const { bracelets, setBracelets, appel } = etat
+  const { bracelets, setBracelets, appel, setTelephones, eventId, compte, demo } = etat
+  // Alertes : ce téléphone est-il inscrit ? (jeton gardé sur le téléphone)
+  const [jeton, setJeton] = useState(() => jetonMemorise(eventId, compte))
+  const [alertePlusTard, setAlertePlusTard] = useState(false)
   // vue : liste | scan | infos | code1 | code2 | detail | modifier | bloquer
   const [vue, setVue] = useState('liste')
   const [numero, setNumero] = useState('')        // bracelet scanné (ajout) ou choisi (détail)
@@ -112,6 +119,7 @@ export default function MesBracelets({ solde, etat }) {
     try {
       const r = await appel(body)
       setBracelets(r.bracelets || [])
+      if (typeof r.telephones === 'number') setTelephones(r.telephones)
       if (ok) toast.success(ok)
       aller(retour)
       return true
@@ -163,6 +171,33 @@ export default function MesBracelets({ solde, etat }) {
     } else {
       envoyer({ action: 'bracelet-code', numero, code: c }, choisi?.avecCode ? 'Nouveau code enregistré' : 'Code ajouté', 'detail')
     }
+  }
+
+  // Autoriser les alertes sur ce téléphone (consentement explicite), ou les couper
+  const autoriserAlertes = async () => {
+    setBusy(true); setErr('')
+    try {
+      const j = demo ? 'demo-jeton' : await obtenirJeton()
+      const r = await appel({ action: 'bracelet-alertes-telephone', token: j })
+      memoriserJeton(eventId, compte, j); setJeton(j)
+      if (typeof r.telephones === 'number') setTelephones(r.telephones)
+      toast.success('Alertes activées sur ce téléphone')
+    } catch (e) { setErr(e.message || "Impossible d'activer les alertes.") }
+    finally { setBusy(false) }
+  }
+  const couperAlertes = async () => {
+    setBusy(true); setErr('')
+    try {
+      await appel({ action: 'bracelet-alertes-telephone', token: jeton, retirer: true })
+      memoriserJeton(eventId, compte, ''); setJeton('')
+      toast.success('Alertes coupées sur ce téléphone')
+    } catch (e) { setErr(e.message || 'Impossible de couper les alertes.') }
+    finally { setBusy(false) }
+  }
+  const reglerAlerte = (b, champ) => {
+    const a = { ...(b.alertes || { achat: true, plafond: true, refus: false }) }
+    a[champ] = !a[champ]
+    envoyer({ action: 'bracelet-alertes', numero: b.numero, ...a }, null, 'detail')
   }
 
   if (bracelets === undefined) return null
@@ -243,6 +278,32 @@ export default function MesBracelets({ solde, etat }) {
         <p className={s.ok}><ShieldCheck size={16} aria-hidden="true" /> {choisi.avecCode
           ? `Prêt : à la borne, présentez le bracelet puis tapez son code.${choisi.mineur ? " L'alcool est refusé." : ''}`
           : `Prêt : à la borne, ${choisi.prenom || 'le porteur'} présente son bracelet, sans code. L'alcool est refusé.`}</p>
+        {/* Alertes au titulaire (maquette validée le 28/11/2026) */}
+        <span className={s.lab}>Me prévenir</span>
+        {jeton ? (<>
+          {[
+            ['achat', 'À chaque achat', `« ${choisi.prenom || 'Ce bracelet'} a payé 4,00 € · Crêpes »`],
+            ['plafond', 'Plafond presque atteint', "Quand il reste moins de 5 € aujourd'hui"],
+            ['refus', 'Achat refusé', 'Plafond dépassé, article interdit'],
+          ].map(([champ, titre, aide]) => (
+            <div key={champ} className={s.ligneSwitch}>
+              <span className={s.txt}><b>{titre}</b><span className="nv-mu">{aide}</span></span>
+              <button type="button" role="switch" aria-checked={!!(choisi.alertes || { achat: true, plafond: true })[champ]} className={s.switch} disabled={busy}
+                aria-label={`Alerte : ${titre}`} onClick={() => reglerAlerte(choisi, champ)} />
+            </div>
+          ))}
+          <p className={`nv-mu ${s.petit}`}>Les alertes ne concernent que les achats faits à la borne avec ce bracelet. <button type="button" className={s.lienBtn} disabled={busy} onClick={couperAlertes}>Couper les alertes sur ce téléphone</button></p>
+        </>) : !alertePlusTard ? (
+          <div className={s.ligneSwitch} style={{ display: 'grid', gap: 8 }}>
+            <b>Recevoir les alertes sur ce téléphone ?</b>
+            <span className="nv-mu">YllaCash vous prévient quand un de vos bracelets paie. Les alertes ne montrent que le prénom, le montant et l'article. Vous pouvez les couper ici à tout moment.</span>
+            {raisonSansAlertes() && <span className="nv-mu">{raisonSansAlertes()}</span>}
+            <Button block loading={busy} onClick={autoriserAlertes}>Autoriser les alertes</Button>
+            <Button variant="secondary" block disabled={busy} onClick={() => setAlertePlusTard(true)}>Plus tard</Button>
+          </div>
+        ) : (
+          <button type="button" className={s.lienBtn} onClick={() => setAlertePlusTard(false)}>Activer les alertes sur ce téléphone</button>
+        )}
         <Button variant="secondary" block onClick={() => { setForm({ prenom: choisi.prenom || '', mineur: !!choisi.mineur, avecCode: choisi.avecCode, plafond: choisi.plafondJour ? String(choisi.plafondJour).replace('.', ',') : '' }); aller('modifier') }}>
           Modifier prénom, mineur, plafond
         </Button>

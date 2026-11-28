@@ -40,6 +40,7 @@ const { avantagesDe, dejaPris, restantsArtiste, repartirCommandeArtiste } = requ
 const { lireJetonEspace, jetonEspaceValable, nouveauPassage, passageValable } = require('../_qr/espace')
 const { limitesBracelet, depenseDuJour, resteDuJour, verifierPanier } = require('../_borne/bracelet')
 const { lireBracelet } = require('../_qr/bracelet')
+const { alertesPour, envoyerAlertes, reglagesAlertes } = require('../_qr/alertes')
 
 const ID = /^[\w-]{1,128}$/
 const CODE = /^\d{6}$/
@@ -329,7 +330,9 @@ module.exports = async (req, res) => {
         t.set(counterRef, { date: parisDay.format(new Date(now)), next: n + 1 }, { merge: true })
         return n
       })
-      const r = await db.runTransaction(async (t) => {
+      let refusAlerte = null   // achat refusé : alerte au titulaire s'il l'a demandée
+      let r
+      try { r = await db.runTransaction(async (t) => {
         const specRef = evRef.collection('spectateurs').doc(compte)
         const brRef = evRef.collection('bracelets').doc(numeroBracelet)
         const ids = [...new Set(lignes.map(l => String(l && l.id || '')).filter(x => ID.test(x)))]
@@ -349,7 +352,7 @@ module.exports = async (req, res) => {
         const depense = depenseDuJour(txSnap.docs.map(d => d.data()), jour, festDay)
         let panier
         try { panier = verifierPanier({ lignes, menuById, standById: new Map(stands.map(st => [st.id, st])), limites, depense }) }
-        catch (e) { throw new Refus(409, e.message) }
+        catch (e) { refusAlerte = { b, message: e.message }; throw new Refus(409, e.message) }
         const avant = Number(spec.solde) || 0
         if (avant < panier.total) throw new Refus(409, `Solde insuffisant : il manque ${euros(panier.total - avant)}. Rechargez le solde sur le téléphone du titulaire ou à la billetterie.`)
 
@@ -378,8 +381,18 @@ module.exports = async (req, res) => {
           date, timestamp: iso, heure, createdAt: ts,
         })
         const reste = resteDuJour(limites, depense + panier.total)
-        return { items: panier.items, total: panier.total, solde: avant - panier.total, reste, prenom: b.prenom || '' }
-      })
+        return { items: panier.items, total: panier.total, solde: avant - panier.total, reste, resteAvant: resteDuJour(limites, depense), plafond: limites && limites.plafondJour, prenom: b.prenom || '', b }
+      }) } catch (e) {
+        if (refusAlerte) {
+          await envoyerAlertes(admin, evRef, String(refusAlerte.b.specDoc), alertesPour(reglagesAlertes(refusAlerte.b), { type: 'refus', prenom: refusAlerte.b.prenom || '', message: refusAlerte.message }))
+        }
+        throw e
+      }
+      // Alerte au titulaire (à chaque achat, plafond presque atteint), s'il les a autorisées
+      await envoyerAlertes(admin, evRef, compte, alertesPour(reglagesAlertes(r.b), {
+        type: 'achat', prenom: r.prenom, total: r.total, reste: r.reste, resteAvant: r.resteAvant, plafond: r.plafond,
+        resume: r.items.map(i => i.nom + (i.qty > 1 ? ` ×${i.qty}` : '')).join(', '),
+      }))
       await evRef.collection('audit').add({
         action: 'COMMANDE_BRACELET_BORNE', bracelet: numeroBracelet, montant: r.total, staff: 'Borne',
         label: `Commande #${numero} à la borne avec le bracelet n° ${numeroBracelet.slice(0, 4)} ${numeroBracelet.slice(4)}${r.prenom ? ` (${r.prenom})` : ''} — ${euros(r.total)}`,

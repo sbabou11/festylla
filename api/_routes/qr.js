@@ -39,6 +39,7 @@ const { loadAccount } = require('../_auth/server')
 const { assurerPorteMonnaie } = require('../_auth/porteMonnaie')
 const { lireBracelet, erreurCode, empreinteCode, codeJuste, vueBracelet, numeroAffiche, reglagesBracelet, ESSAIS_MAX, MAX_BRACELETS } = require('../_qr/bracelet')
 const { limitesBracelet, depenseDuJour, resteDuJour } = require('../_borne/bracelet')
+const { inscrireTelephone, docAlertes } = require('../_qr/alertes')
 const { festDay } = require('../_em/retour')
 
 const ID = /^[\w-]{1,128}$/
@@ -261,13 +262,22 @@ async function braceletEspace(req, res, { db, evRef, ev, caller, body, now }) {
     return vus
   }
   const liste = async () => {
-    const vus = await miens()
-    return { bracelets: vus.map(vueBracelet), bracelet: vueBracelet(vus[0] || null) }
+    const [vus, al] = await Promise.all([miens(), docAlertes(evRef, specDoc).get()])
+    const telephones = ((al.exists && al.data().tokens) || []).length
+    return { bracelets: vus.map(vueBracelet), bracelet: vueBracelet(vus[0] || null), telephones }
   }
   const nom = (b) => `n° ${numeroAffiche(b.numero)}${b.prenom ? ` (${b.prenom})` : ''}`
   const audit = (action, numero, label) => writeAudit(db, ev, { action, specId: caller.specId, bracelet: numero, userType: 'spectateur', staff: '', label })
 
   if (body.action === 'bracelet-etat') {
+    res.status(200).json(await liste()); return
+  }
+
+  // Alertes (28/11/2026) : le titulaire autorise ce téléphone (jeton de notification) ou le retire
+  if (body.action === 'bracelet-alertes-telephone') {
+    const n = await inscrireTelephone(evRef, specDoc, body.token, { retirer: body.retirer === true, now })
+    if (n == null) throw new Refus(400, 'Téléphone non reconnu pour les alertes.')
+    await audit(body.retirer === true ? 'ALERTES_RETIREES' : 'ALERTES_AUTORISEES', '', body.retirer === true ? 'Alertes des bracelets coupées sur un téléphone' : 'Alertes des bracelets autorisées sur un téléphone')
     res.status(200).json(await liste()); return
   }
 
@@ -299,6 +309,13 @@ async function braceletEspace(req, res, { db, evRef, ev, caller, body, now }) {
   const b = demande ? vus.find((x) => x.numero === demande) : ([...vus].reverse().find((x) => x.statut === 'actif') || vus[0])
   if (!b) throw new Refus(404, 'Aucun bracelet relié à ce compte.')
   const ref = col.doc(b.numero)
+
+  // Réglage des alertes d'un bracelet : à chaque achat, plafond presque atteint, achat refusé
+  if (body.action === 'bracelet-alertes') {
+    const alertes = { achat: body.achat !== false, plafond: body.plafond !== false, refus: body.refus === true }
+    await ref.update({ alertes })
+    res.status(200).json(await liste()); return
+  }
 
   if (body.action === 'bracelet-modifier') {
     if (b.statut !== 'actif') throw new Refus(409, 'Ce bracelet est bloqué : il ne se modifie plus.')
