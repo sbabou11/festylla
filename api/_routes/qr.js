@@ -21,6 +21,7 @@
  *   { action: 'jetons-espace', ev }           espace bénévole ou artiste ouvert sans le lien personnel
  *                                             (23/11/2026) : le téléphone ne connaît pas la clé, le serveur
  *                                             calcule les QR tournants des 5 prochaines minutes (api/_qr/espace)
+ *   { action: 'gobelets-voir' | 'gobelets-rendre', ev, … }   bar : gobelets consignés rendus (écocup, 28/11/2026)
  *   { action: 'bracelet-etat' | 'bracelet-relier' | 'bracelet-modifier' | 'bracelet-code' | 'bracelet-bloquer', ev, … }
  *                                             espace spectateur (24/11/2026) : ses bracelets (plusieurs depuis le 28/11/2026)
  *                                             (voir braceletEspace et api/_qr/bracelet.js)
@@ -40,6 +41,7 @@ const { assurerPorteMonnaie } = require('../_auth/porteMonnaie')
 const { lireBracelet, erreurCode, empreinteCode, codeJuste, vueBracelet, numeroAffiche, reglagesBracelet, ESSAIS_MAX, MAX_BRACELETS } = require('../_qr/bracelet')
 const { limitesBracelet, depenseDuJour, resteDuJour } = require('../_borne/bracelet')
 const { inscrireTelephone, docAlertes } = require('../_qr/alertes')
+const { gobeletsEnConsigne } = require('../_borne/consigne')
 const { festDay } = require('../_em/retour')
 
 const ID = /^[\w-]{1,128}$/
@@ -354,6 +356,75 @@ async function braceletEspace(req, res, { db, evRef, ev, caller, body, now }) {
   throw new Refus(400, 'Action inconnue.')
 }
 
+/**
+ * Bar : rendre des gobelets consignés (écocup, maquette validée le 28/11/2026)
+ *   'gobelets-voir'   { docId } | { bracelet } : compte du spectateur et gobelets encore en consigne
+ *   'gobelets-rendre' { docId, nb, staff }      : la consigne revient sur le solde (opération
+ *                                                 'consigne-retour', pas une vente), notée au journal
+ * Le QR tournant du spectateur passe d'abord par 'identifier' (il donne docId et gobelets).
+ */
+async function gobeletsBar(req, res, { db, evRef, ev, caller, body, now }) {
+  const permis = caller.type === 'staff' && (['admin', 'super_admin', 'billetterie', 'stand'].includes(caller.role) || await canManage(db, caller, 'gobelets'))
+  if (!permis) throw new Refus(403, 'Réservé au bar et à la billetterie.')
+  const FV = admin.firestore.FieldValue
+  let docId = String(body.docId || '')
+  if (body.bracelet != null) {
+    const numero = lireBracelet(body.bracelet)
+    if (!numero) throw new Refus(400, "Ce QR n'est pas celui d'un bracelet YllaCash.")
+    const d = await evRef.collection('bracelets').doc(numero).get()
+    if (!d.exists || d.data().statut === 'remplace') throw new Refus(404, "Ce bracelet n'est relié à aucun compte.")
+    docId = String(d.data().specDoc)
+  }
+  if (!ID.test(docId)) throw new Refus(400, 'Compte manquant.')
+  const specRef = evRef.collection('spectateurs').doc(docId)
+  const carteRef = evRef.collection('settings').doc('carte')
+
+  if (body.action === 'gobelets-voir') {
+    const s = await specRef.get()
+    if (!s.exists) throw new Refus(404, 'Compte introuvable.')
+    const ops = await evRef.collection('transactions').where('specId', '==', s.data().id).get()
+    const carte = await carteRef.get()
+    res.status(200).json({
+      compte: { docId, id: s.data().id, nom: s.data().nom || '', solde: Number(s.data().solde) || 0, gobelets: gobeletsEnConsigne(ops.docs.map(d => d.data())) },
+      ecocup: (carte.exists && carte.data().ecocup) || null,
+    }); return
+  }
+
+  if (body.action === 'gobelets-rendre') {
+    const nb = Math.floor(Number(body.nb) || 0)
+    if (nb < 1 || nb > 50) throw new Refus(400, 'Nombre de gobelets attendu.')
+    const staff = String(body.staff || caller.uid || '').slice(0, 80)
+    const r = await db.runTransaction(async (t) => {
+      const s = await t.get(specRef)
+      if (!s.exists) throw new Refus(404, 'Compte introuvable.')
+      const spec = s.data()
+      const [ops, carte] = await Promise.all([t.get(evRef.collection('transactions').where('specId', '==', spec.id)), t.get(carteRef)])
+      const tenus = gobeletsEnConsigne(ops.docs.map(d => d.data()))
+      if (nb > tenus) throw new Refus(409, tenus ? `Ce compte n'a que ${tenus} gobelet${tenus > 1 ? 's' : ''} en consigne.` : "Ce compte n'a aucun gobelet en consigne.")
+      // Montant rendu : celui payé (moyenne des consignes du compte), sinon celui de la carte
+      const cons = ops.docs.map(d => d.data()).filter(x => x.type === 'consigne' && Number(x.nb) > 0)
+      const unit = cons.length ? Math.round(cons.reduce((a, x) => a + (Number(x.montant) || 0), 0) / cons.reduce((a, x) => a + Number(x.nb), 0))
+        : Math.round(Number(carte.exists && carte.data().ecocup?.montant) || 0)
+      const montant = nb * unit
+      const avant = Number(spec.solde) || 0
+      const d = new Date(now)
+      t.update(specRef, { solde: avant + montant })
+      t.set(evRef.collection('transactions').doc(), {
+        specId: spec.id, specNom: spec.nom || '—', type: 'consigne-retour', nb, montantUnit: unit, montant,
+        label: `Gobelets rendus · ${nb}`, staff: staff || 'Bar', soldeBefore: avant, soldeAfter: avant + montant,
+        date: d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }), heure: d.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' }),
+        timestamp: d.toISOString(), createdAt: FV.serverTimestamp(),
+      })
+      return { spec, montant, tenus: tenus - nb, solde: avant + montant }
+    })
+    await writeAudit(db, ev, { action: 'GOBELETS_RENDUS', specId: r.spec.id, specNom: r.spec.nom || '', montant: r.montant, staff, userType: 'staff',
+      label: `${nb} gobelet${nb > 1 ? 's' : ''} rendu${nb > 1 ? 's' : ''} par ${r.spec.nom || r.spec.id} : ${(r.montant / 100).toFixed(2).replace('.', ',')} € recrédités` })
+    res.status(200).json({ compte: { docId, id: r.spec.id, nom: r.spec.nom || '', solde: r.solde, gobelets: r.tenus }, rendu: r.montant }); return
+  }
+
+  throw new Refus(400, 'Action inconnue.')
+}
+
 module.exports = async (req, res) => {
   if (req.method !== 'POST') { res.status(405).json({ error: 'POST attendu.' }); return }
   let body
@@ -485,6 +556,7 @@ module.exports = async (req, res) => {
     }
 
     // ── Espace spectateur : bracelet de secours (24/11/2026, écran 1 du bracelet) ──
+    if (String(body.action || '').startsWith('gobelets-')) return await gobeletsBar(req, res, { db, evRef, ev, caller, body, now })
     if (String(body.action || '').startsWith('bracelet-guichet-')) return await braceletGuichet(req, res, { db, evRef, ev, caller, body, now })
     if (String(body.action || '').startsWith('bracelet-')) return await braceletEspace(req, res, { db, evRef, ev, caller, body, now })
 
@@ -606,8 +678,11 @@ module.exports = async (req, res) => {
       const depense = depenseDuJour(txs.docs.map(d => d.data()), jour, festDay)
       bracelet = { ...limites, resteJour: resteDuJour(limites, depense) }
     } else if (braceletLu) bracelet = { numero: braceletLu.numero, prenom: braceletLu.prenom || '' }
+    // Gobelets consignés encore chez le spectateur (écocup, 28/11/2026) : réutilisés à la borne
+    const opsConsigne = await evRef.collection('transactions').where('specId', '==', spec.id).get()
+    const gobelets = gobeletsEnConsigne(opsConsigne.docs.map(d => d.data()))
     res.status(200).json({
-      compte: { id: spec.id, docId: snap.id, nom: spec.nom || '', solde: Number(spec.solde) || 0, ...(spec.porteMonnaieBenevole ? { benevole: true } : {}) },
+      compte: { id: spec.id, docId: snap.id, nom: spec.nom || '', solde: Number(spec.solde) || 0, gobelets, ...(spec.porteMonnaieBenevole ? { benevole: true } : {}) },
       ...(bracelet ? { bracelet } : {}),
       ...(commandesBracelet ? { commandes: commandesBracelet } : {}),
     })

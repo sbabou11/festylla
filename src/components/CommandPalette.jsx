@@ -31,6 +31,7 @@ const ACTIONS = [
   ['lien-perdu', 'Donner un nouveau lien à un spectateur'],
   ['artistes', 'Artistes : liens personnels et articles offerts'],
   ['bracelets', 'Bracelet de secours : relier, nouveau code, bloquer'],
+  ['gobelets', 'Gobelets consignés : rendre la consigne au retour du gobelet'],
   ['cloture', 'Clôturer une caisse'],
   ['exposants', 'Ajouter un exposant'],
   ['menu', 'Ajouter un article à la carte'],

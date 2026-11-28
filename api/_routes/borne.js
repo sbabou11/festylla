@@ -41,6 +41,7 @@ const { lireJetonEspace, jetonEspaceValable, nouveauPassage, passageValable } = 
 const { limitesBracelet, depenseDuJour, resteDuJour, verifierPanier } = require('../_borne/bracelet')
 const { lireBracelet } = require('../_qr/bracelet')
 const { alertesPour, envoyerAlertes, reglagesAlertes } = require('../_qr/alertes')
+const { gobeletsEnConsigne, gobeletsDuPanier, consigneDuPanier } = require('../_borne/consigne')
 
 const ID = /^[\w-]{1,128}$/
 const CODE = /^\d{6}$/
@@ -265,6 +266,7 @@ module.exports = async (req, res) => {
         const [specSnap, ...menuSnaps] = await Promise.all([t.get(specRef), ...ids.map(x => t.get(evRef.collection('menu').doc(x)))])
         if (!specSnap.exists) throw new Refus(404, 'Compte introuvable.')
         const spec = specSnap.data()
+        const opsSpec = await t.get(evRef.collection('transactions').where('specId', '==', spec.id))
         if (spec.billet && spec.billet.annule) throw new Refus(403, 'Ce billet a été annulé : présentez-vous à la billetterie.')
         const menuById = new Map(menuSnaps.filter(m => m.exists && m.data().actif !== false).map(m => [m.id, m.data()]))
         const stands = (carteSnap.exists && carteSnap.data().stands) || []
@@ -273,8 +275,10 @@ module.exports = async (req, res) => {
         let panier
         try { panier = verifierPanier({ lignes: c.items || [], menuById, standById: new Map(stands.map(st => [st.id, st])), limites: lim ? { ...lim, achatMax: null, plafondJour: null } : null }) }
         catch (e) { throw new Refus(409, e.message) }
+        // Consigne : gobelets du panier moins ceux déjà en consigne sur le compte (écocup, 28/11/2026)
+        const cons = consigneDuPanier((carteSnap.exists && carteSnap.data().ecocup) || null, gobeletsDuPanier(c.items || [], menuById), gobeletsEnConsigne(opsSpec.docs.map(d => d.data())))
         const avant = Number(spec.solde) || 0
-        if (avant < panier.total) throw new Refus(409, `Solde insuffisant : il manque ${euros(panier.total - avant)}. Le titulaire peut recharger sur son téléphone ou à la billetterie.`)
+        if (avant < panier.total + cons.total) throw new Refus(409, `Solde insuffisant : il manque ${euros(panier.total + cons.total - avant)}. Le titulaire peut recharger sur son téléphone ou à la billetterie.`)
 
         const ts = admin.firestore.FieldValue.serverTimestamp()
         const inc = admin.firestore.FieldValue.increment
@@ -283,7 +287,13 @@ module.exports = async (req, res) => {
         const prenom = c.pourPrenom || b.prenom || ''
         const cmdRef = evRef.collection('commandes').doc()
         panier.items.forEach(i => t.update(evRef.collection('menu').doc(i.id), { stock: inc(-i.qty) }))
-        t.update(specRef, { solde: avant - panier.total })
+        t.update(specRef, { solde: avant - panier.total - cons.total })
+        if (cons.total > 0) t.set(evRef.collection('transactions').doc(), {
+          specId: spec.id, specNom: spec.nom || '—', type: 'consigne', nb: cons.nb, montantUnit: cons.montantUnit,
+          label: `Consigne · ${cons.nb} gobelet${cons.nb > 1 ? 's' : ''} (code ${code})`, montant: cons.total, staff: 'Borne',
+          soldeBefore: avant - panier.total, soldeAfter: avant - panier.total - cons.total, code, commandeNumero: numero,
+          bracelet: numeroBracelet, date, timestamp: iso, heure, createdAt: ts,
+        })
         t.set(cmdRef, {
           numero, numeroDay: parisDay.format(new Date(now)), specId: spec.id, specNom: prenom || spec.nom || '—',
           items: panier.items, total: panier.total, status: 'collected', paid: true, paidAt: ts, paidBy: 'Borne (commande en ligne, bracelet)',
@@ -300,7 +310,7 @@ module.exports = async (req, res) => {
           date, timestamp: iso, heure, createdAt: ts,
         })
         t.update(codeRef, { statut: 'utilise', utiliseLe: ts, commandeId: cmdRef.id, commandeNumero: numero })
-        return { items: panier.items, total: panier.total, prenom }
+        return { items: panier.items, total: panier.total, prenom, consigne: cons }
       })
       await evRef.collection('audit').add({
         action: 'COMMANDE_RETIREE_BRACELET', bracelet: numeroBracelet, montant: r.total, staff: 'Borne',
@@ -308,7 +318,7 @@ module.exports = async (req, res) => {
         timestamp: new Date(now).toISOString(), createdAt: admin.firestore.FieldValue.serverTimestamp(),
       }).catch(() => {})
       res.status(200).json({
-        numero, code, total: r.total, pour: r.prenom || null,
+        numero, code, total: r.total, pour: r.prenom || null, consigne: r.consigne.nb ? { nb: r.consigne.nb, total: r.consigne.total } : null,
         items: r.items.map(({ id, nom, qty, prixUnit, standId, standNumero }) => ({ id, nom, qty, prix: prixUnit, standId, standNumero })),
       })
       return
@@ -353,8 +363,10 @@ module.exports = async (req, res) => {
         let panier
         try { panier = verifierPanier({ lignes, menuById, standById: new Map(stands.map(st => [st.id, st])), limites, depense }) }
         catch (e) { refusAlerte = { b, message: e.message }; throw new Refus(409, e.message) }
+        // Consigne (écocup) : hors plafond et hors limite par achat, ce n'est pas une dépense
+        const cons = consigneDuPanier((carteSnap.exists && carteSnap.data().ecocup) || null, gobeletsDuPanier(lignes, menuById), body.deja)
         const avant = Number(spec.solde) || 0
-        if (avant < panier.total) throw new Refus(409, `Solde insuffisant : il manque ${euros(panier.total - avant)}. Rechargez le solde sur le téléphone du titulaire ou à la billetterie.`)
+        if (avant < panier.total + cons.total) throw new Refus(409, `Solde insuffisant : il manque ${euros(panier.total + cons.total - avant)}. Rechargez le solde sur le téléphone du titulaire ou à la billetterie.`)
 
         const ts = admin.firestore.FieldValue.serverTimestamp()
         const inc = admin.firestore.FieldValue.increment
@@ -363,7 +375,13 @@ module.exports = async (req, res) => {
         const qui = b.prenom ? ` (${b.prenom})` : ''
         const cmdRef = evRef.collection('commandes').doc()
         panier.items.forEach(i => t.update(evRef.collection('menu').doc(i.id), { stock: inc(-i.qty) }))
-        t.update(specRef, { solde: avant - panier.total })
+        t.update(specRef, { solde: avant - panier.total - cons.total })
+        if (cons.total > 0) t.set(evRef.collection('transactions').doc(), {
+          specId: spec.id, specNom: spec.nom || '—', type: 'consigne', nb: cons.nb, montantUnit: cons.montantUnit,
+          label: `Consigne · ${cons.nb} gobelet${cons.nb > 1 ? 's' : ''}${qui}`, montant: cons.total, staff: 'Borne self-service',
+          soldeBefore: avant - panier.total, soldeAfter: avant - panier.total - cons.total, commandeNumero: numero,
+          bracelet: numeroBracelet, date, timestamp: iso, heure, createdAt: ts,
+        })
         t.set(cmdRef, {
           numero, numeroDay: parisDay.format(new Date(now)), specId: spec.id, specNom: (b.prenom || spec.nom || '—'),
           items: panier.items, total: panier.total, status: 'collected', paid: true, paidAt: ts, paidBy: 'Borne self-service',
@@ -381,7 +399,7 @@ module.exports = async (req, res) => {
           date, timestamp: iso, heure, createdAt: ts,
         })
         const reste = resteDuJour(limites, depense + panier.total)
-        return { items: panier.items, total: panier.total, solde: avant - panier.total, reste, resteAvant: resteDuJour(limites, depense), plafond: limites && limites.plafondJour, prenom: b.prenom || '', b }
+        return { items: panier.items, total: panier.total, solde: avant - panier.total - cons.total, consigne: cons, reste, resteAvant: resteDuJour(limites, depense), plafond: limites && limites.plafondJour, prenom: b.prenom || '', b }
       }) } catch (e) {
         if (refusAlerte) {
           await envoyerAlertes(admin, evRef, String(refusAlerte.b.specDoc), alertesPour(reglagesAlertes(refusAlerte.b), { type: 'refus', prenom: refusAlerte.b.prenom || '', message: refusAlerte.message }))
@@ -399,7 +417,7 @@ module.exports = async (req, res) => {
         timestamp: new Date(now).toISOString(), createdAt: admin.firestore.FieldValue.serverTimestamp(),
       }).catch(() => {})
       res.status(200).json({
-        numero, total: r.total, solde: r.solde, resteJour: r.reste,
+        numero, total: r.total, solde: r.solde, resteJour: r.reste, consigne: r.consigne.nb ? { nb: r.consigne.nb, total: r.consigne.total } : null,
         items: r.items.map(({ id, nom, qty, prixUnit, standId, standNumero }) => ({ id, nom, qty, prix: prixUnit, standId, standNumero })),
       })
       return

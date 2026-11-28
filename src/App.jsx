@@ -78,6 +78,7 @@ const PAGES = {
   remboursement:        lazy(() => import('./pages/billetterie/Remboursement')),
   'lien-perdu':         lazy(() => import('./pages/billetterie/LienPerdu')),
   bracelets:            lazy(() => import('./pages/billetterie/Bracelets')),
+  gobelets:             lazy(() => import('./pages/billetterie/Gobelets')),
   debit:                lazy(() => import('./pages/stand/Debit')),
   'mon-profil':         lazy(() => import('./pages/shared/MonProfil')),
 }
@@ -96,7 +97,7 @@ const PAGE_TITLES = {
   'editeur-template': 'Éditeur template facture',
   menu: 'Carte & menu', staff: 'Comptes YllaCash', settings: 'Paramètres', credit: 'Créditer',
   nouveau: 'Compte pour un billet', debit: 'Encaisser',
-  remboursement: 'Remboursement', 'lien-perdu': 'Lien perdu', bracelets: 'Bracelets',
+  remboursement: 'Remboursement', 'lien-perdu': 'Lien perdu', bracelets: 'Bracelets', gobelets: 'Gobelets',
   'commande-sur-place': 'Commande sur place',
   'mon-profil': 'Mon profil',
 }

@@ -30,6 +30,7 @@ const ALL_PAGES = [
   { id:'nouveau',            label:'Compte pour un billet', group:'Billetterie' },
   { id:'lien-perdu',         label:'Lien perdu',            group:'Billetterie' },
   { id:'bracelets',          label:'Bracelets',             group:'Billetterie' },
+  { id:'gobelets',           label:'Gobelets consignés',    group:'Billetterie' },
   { id:'debit',              label:'Encaisser',             group:'Stand' },
   { id:'reservations-admin', label:'Réservations',          group:'Commun' },
   { id:'transactions',       label:'Transactions',          group:'Commun' },

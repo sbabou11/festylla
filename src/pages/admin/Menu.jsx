@@ -17,7 +17,7 @@ import useEventStore from '../../store/useEventStore'
 import { fmt } from '../../utils/helpers'
 import { friendlyError } from '../../utils/errors'
 import { Plus, Trash2, Pencil, X, Save, PackagePlus, FileSpreadsheet, GripVertical, ChevronUp, ChevronDown, Store, Layers, AlertTriangle, Tag } from 'lucide-react'
-import { watchCarte, saveRayons, saveStands, newId, standLabel } from '../../menu/carte'
+import { watchCarte, saveRayons, saveStands, saveEcocup, newId, standLabel } from '../../menu/carte'
 import { Button, Card, Badge, Tabs, Empty, Dialog, Field, focusFirstInvalid, toast } from '../../ui'
 import s from './menu/menu.module.css'
 import MenuItemPhoto from '../../components/MenuItemPhoto'
@@ -272,7 +272,7 @@ export default function Menu() {
   // ── CRUD Articles ─────────────────────────────────────────────────
   const startNewItem = () => {
     setItemForm({
-      nom:'', prix:0, stock:100, cat: categories[0]?.nom || '', typeConsommation:'', alcool: false,
+      nom:'', prix:0, stock:100, cat: categories[0]?.nom || '', typeConsommation:'', alcool: false, ecocup: false,
       description: '', allergenes: [], allergenesCustom: [], standId: stands.length === 1 ? stands[0].id : '',
     })
     setItemTried(false)
@@ -283,7 +283,7 @@ export default function Menu() {
     // Affiche en euros (avec 2 décimales possibles). Pas de Math.round qui perdrait les centimes.
     setItemForm({
       nom:m.nom, prix:((m.prix||0)/100), stock:m.stock||0, cat:m.cat,
-      seuilAlerte:m.seuilAlerte??10, typeConsommation:m.typeConsommation||'', alcool: m.alcool === true,
+      seuilAlerte:m.seuilAlerte??10, typeConsommation:m.typeConsommation||'', alcool: m.alcool === true, ecocup: m.ecocup === true,
       description: m.description || '',
       allergenes: Array.isArray(m.allergenes) ? m.allergenes : [],
       allergenesCustom: Array.isArray(m.allergenesCustom) ? m.allergenesCustom : [],
@@ -308,6 +308,8 @@ export default function Menu() {
         typeConsommation: itemForm.typeConsommation || '',
         // 28/11/2026 : refusé aux bracelets « mineur » (borne, commande en ligne pour un mineur)
         alcool: itemForm.alcool === true,
+        // 28/11/2026 : servi dans un gobelet consigné (Stands › Écocup)
+        ecocup: itemForm.ecocup === true,
         description: (itemForm.description || '').trim(),
         allergenes: Array.isArray(itemForm.allergenes) ? itemForm.allergenes : [],
         allergenesCustom: Array.isArray(itemForm.allergenesCustom)
@@ -588,6 +590,12 @@ export default function Menu() {
       {section === 'stands' && (
         <div className={s.list}>
           {!currentEventId && <div className={s.loading}>Choisis un événement pour gérer ses stands.</div>}
+          {/* Gobelets consignés (écocup, maquette validée le 28/11/2026) */}
+          {currentEventId && (
+            <EcocupReglage ecocup={carte.ecocup} onSave={(e) => saveEcocup(currentEventId, e)
+              .then(() => toast.success(e.actif ? 'Gobelets consignés activés' : 'Gobelets consignés désactivés'))
+              .catch(err => toast.error(friendlyError(err, "Le réglage n'a pas été enregistré.")))} />
+          )}
           {currentEventId && stands.length === 0 && (
             <Empty icon={Store} title="Aucun stand pour l'instant"
               action={<Button icon={Plus} onClick={startNewStand}>Créer un stand</Button>}>
@@ -704,6 +712,13 @@ export default function Menu() {
                   <input type="checkbox" checked={itemForm.alcool === true} onChange={e => setItemForm(f => ({ ...f, alcool: e.target.checked }))}/>
                   <span><b>Contient de l'alcool</b><br/>
                     <small>Refusé aux bracelets « mineur » à la borne et à la commande en ligne pour un mineur. Le contrôle de l'âge au stand reste obligatoire.</small></span>
+                </label>
+                <label className={s.checkAlcool}>
+                  <input type="checkbox" checked={itemForm.ecocup === true} onChange={e => setItemForm(f => ({ ...f, ecocup: e.target.checked }))}/>
+                  <span><b>Servi dans un gobelet consigné</b><br/>
+                    <small>{carte.ecocup?.actif
+                      ? `Prix affiché : ${(((parseFloat(itemForm.prix) || 0))).toFixed(2).replace('.', ',')} € + ${((carte.ecocup.montant || 0) / 100).toFixed(2).replace('.', ',')} € de consigne, rendue au retour du gobelet.`
+                      : 'Activez d’abord les gobelets consignés dans l’onglet Stands.'}</small></span>
                 </label>
                 </div>
 
@@ -959,6 +974,28 @@ export default function Menu() {
 
       <MenuImportDialog open={importing} onClose={() => setImporting(false)}
         menu={menu} categories={categories} eventId={currentEventId}/>
+    </div>
+  )
+}
+
+/** Réglage des gobelets consignés (écocup) : activés ou non, montant de la consigne */
+function EcocupReglage({ ecocup = { actif: false, montant: 100 }, onSave }) {
+  const [montant, setMontant] = useState(((ecocup.montant || 100) / 100).toFixed(2).replace('.', ','))
+  useEffect(() => { setMontant(((ecocup.montant || 100) / 100).toFixed(2).replace('.', ',')) }, [ecocup.montant])
+  const cents = () => Math.round((parseFloat(String(montant).replace(',', '.')) || 0) * 100)
+  return (
+    <div className={s.checkAlcool} style={{ display: 'grid', gap: 10, cursor: 'default' }}>
+      <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+        <input type="checkbox" checked={ecocup.actif === true} onChange={e => onSave({ actif: e.target.checked, montant: cents() })}/>
+        <span><b>Gobelets consignés (écocup)</b><br/>
+          <small>La consigne s'ajoute au premier achat d'une boisson servie en gobelet ; elle est rendue sur le solde quand le gobelet revient au bar (page « Gobelets »). Elle n'est pas une vente.</small></span>
+      </label>
+      <label style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <span>Consigne par gobelet</span>
+        <input className={s.input} style={{ width: 110 }} inputMode="decimal" value={montant} onChange={e => setMontant(e.target.value)}
+          onBlur={() => { const c = cents(); if (c > 0 && c !== ecocup.montant) onSave({ actif: ecocup.actif, montant: c }) }}/>
+        <span>€</span>
+      </label>
     </div>
   )
 }

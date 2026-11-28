@@ -34,6 +34,7 @@ import { setCurrentEvent, watchMenu, createCommande, getSettings, lireCode, util
 import { db } from '../../firebase/config'
 import { collection, doc, getDoc, onSnapshot } from 'firebase/firestore'
 import { watchCarte } from '../../menu/carte'
+import { consigneDuPanier } from '../../menu/consigne'
 import { organiserCarte, ticketsParStand } from '../../menu/organiser'
 import { etapeDeArticle, prochaineSuggestion, categorieSuggeree } from '../../menu/etapes'
 import { getIcon } from '../../menu/icons'
@@ -249,7 +250,7 @@ export default function Borne() {
       const r = await apiFetch('/api/qr', { body: { action: 'identifier', ev, ...preuve } })
       const snap = await getDoc(doc(db, 'events', ev, 'spectateurs', r.compte.docId))
       if (!snap.exists()) { setError('Compte introuvable. Demandez à la billetterie.'); return }
-      setSpec({ ...snap.data(), _docId: snap.id })
+      setSpec({ ...snap.data(), _docId: snap.id, _gobelets: r.compte.gobelets || 0 })
       setStep(STEP.MENU)
     } catch (e) {
       console.error('Borne validateSpec:', e)
@@ -282,7 +283,7 @@ export default function Borne() {
       const ev = new URLSearchParams(window.location.search).get('ev')
       const snap = await getDoc(doc(db, 'events', ev, 'spectateurs', rt.compte.docId))
       if (snap.exists()) {
-        setSpec({ ...snap.data(), _docId: snap.id, _bracelet: rt.bracelet && rt.bracelet.achatMax !== undefined ? rt.bracelet : null })
+        setSpec({ ...snap.data(), _docId: snap.id, _gobelets: rt.compte.gobelets || 0, _bracelet: rt.bracelet && rt.bracelet.achatMax !== undefined ? rt.bracelet : null })
         setRetrait(null); setBracelet(null); setStep(STEP.MENU); return
       }
     }
@@ -304,7 +305,7 @@ export default function Borne() {
         // Bracelet de mineur sans code (28/11/2026) : ouvert tout de suite, limité par son plafond
         const snap = await getDoc(doc(db, 'events', ev, 'spectateurs', r.compte.docId))
         if (!snap.exists()) { setBracelet({ numero, etat: 'code', err: 'Compte introuvable. Demandez à la billetterie.' }); return }
-        setSpec({ ...snap.data(), _docId: snap.id, _bracelet: r.bracelet || null })
+        setSpec({ ...snap.data(), _docId: snap.id, _gobelets: r.compte.gobelets || 0, _bracelet: r.bracelet || null })
         setBracelet(null)
         setStep(STEP.MENU)
         return
@@ -326,7 +327,7 @@ export default function Borne() {
       const snap = await getDoc(doc(db, 'events', ev, 'spectateurs', r.compte.docId))
       if (!snap.exists()) { setBracelet({ numero, etat: 'code', err: 'Compte introuvable. Demandez à la billetterie.' }); return }
       // Bracelet limité (mineur ou plafonné) : ses limites suivent le compte jusqu'au paiement
-      setSpec({ ...snap.data(), _docId: snap.id, _bracelet: r.bracelet && r.bracelet.achatMax !== undefined ? r.bracelet : null })
+      setSpec({ ...snap.data(), _docId: snap.id, _gobelets: r.compte.gobelets || 0, _bracelet: r.bracelet && r.bracelet.achatMax !== undefined ? r.bracelet : null })
       setBracelet(null)
       setStep(STEP.MENU)
     } catch (e) {
@@ -343,7 +344,7 @@ export default function Borne() {
     if (!id) throw new Error('Compte inconnu')
     const snap = await getDoc(doc(db, 'events', ev, 'spectateurs', id))
     if (!snap.exists()) throw new Error('Compte introuvable')
-    setSpec({ ...snap.data(), _docId: snap.id })
+    setSpec(s => ({ ...s, ...snap.data(), _docId: snap.id }))
   }, [spec?._docId])
 
   // ─── Bénévoles (19/11/2026) : QR de l'espace bénévole ou code à 6 chiffres ──
@@ -547,6 +548,7 @@ export default function Borne() {
           onBack={() => setStep(STEP.MENU)}
           onTerminate={resetSession}
           stands={carte.stands}
+          ecocup={carte.ecocup}
           onErreurLecture={signalerErreurLecture}
           onOccupe={setValidationEnfant}
           onConfirmed={(resa) => {
@@ -1162,11 +1164,13 @@ function CodeScreen({ onCancel, onTimeout, onConfirmed, stands = [], onBenevoleC
       catch (e) { setError(e.message || 'Impression impossible. Réessayez.'); setBusy(false) }
       return
     }
+    let gobeletsTenus = 0
     try {
       if (found?.origine === 'en-ligne') {
-        await apiFetch('/api/qr', { body: { action: 'identifier', ev: new URLSearchParams(window.location.search).get('ev'), commande: digits } })
+        const id = await apiFetch('/api/qr', { body: { action: 'identifier', ev: new URLSearchParams(window.location.search).get('ev'), commande: digits } })
+        gobeletsTenus = id?.compte?.gobelets || 0
       }
-      const r = await utiliserCode(digits, null, { stands })
+      const r = await utiliserCode(digits, null, { stands, gobeletsTenus })
       onConfirmed({
         ...r,
         items: (r.items || []).map(i => ({ nom: i.nom, qty: i.qty, prix: i.prixUnit, standId: i.standId })),
@@ -2061,7 +2065,7 @@ function IdleWarning({ onContinue, secondsLeft }) {
 // La résa n'est PAS débitée du solde du spectateur ici — c'est fait par
 // validerRetrait quand la cuisine remet la commande. Comportement cohérent
 // avec l'espace spectateur existant.
-function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirmed, stands = [], onRefreshSolde, onErreurLecture, onOccupe }) {
+function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirmed, stands = [], ecocup = null, onRefreshSolde, onErreurLecture, onOccupe }) {
   // « J'ai rechargé » : relit le solde du compte, sans recommencer la commande (20/11/2026)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshMsg, setRefreshMsg] = useState('')
@@ -2120,8 +2124,14 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
     return cartItems.reduce((s, i) => s + (i.prix || 0) * i.qty, 0)
   }, [cartItems])
 
+  // Gobelets consignés (écocup, 28/11/2026) : ceux déjà en consigne sont réutilisés par défaut ;
+  // le client peut changer le nombre (« J'ai déjà mes gobelets »). La consigne n'est pas une vente.
+  const gobelets = cartItems.reduce((n, i) => n + (i.ecocup === true ? i.qty : 0), 0)
+  const [deja, setDeja] = useState(null)
+  const dejaVu = deja == null ? Math.min(spec?._gobelets || 0, gobelets) : Math.min(deja, gobelets)
+  const consigne = consigneDuPanier(ecocup, gobelets, dejaVu)
   const solde = spec?.solde || 0
-  const soldeAfter = solde - total
+  const soldeAfter = solde - total - consigne.total
   const isInsufficient = soldeAfter < 0
   // Bracelet limité (28/11/2026) : mêmes vérifications que le serveur, pour répondre tout de suite
   const brl = spec?._bracelet || null
@@ -2179,7 +2189,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
       // Bracelet limité : le serveur vérifie et débite (la borne n'en a plus le droit)
       if (brl) {
         const ev = new URLSearchParams(window.location.search).get('ev')
-        const r = await apiFetch('/api/borne', { body: { action: 'commander-bracelet', ev, compte: spec._docId, lignes: cartItems.map(i => ({ id: i.id, qty: i.qty })) } })
+        const r = await apiFetch('/api/borne', { body: { action: 'commander-bracelet', ev, compte: spec._docId, deja: dejaVu, lignes: cartItems.map(i => ({ id: i.id, qty: i.qty })) } })
         setCart({})
         onConfirmed({ id: null, numero: r.numero, code: `BRC-${r.numero}`, items: r.items, total: r.total, pour: brl.prenom || null })
         return
@@ -2219,6 +2229,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
         code: borneCode,
         source: 'borne',
         remise: true,                 // ← ticket imprimé : le stand ne suit pas la commande à l'écran
+        consigne: consigne.nb ? { nb: consigne.nb } : null,   // ← gobelets consignés (écocup)
       })
       // createCommande retourne { id, numero, code }. Pour le ticket, on
       // construit un objet enrichi avec les items et le total déjà calculés
@@ -2443,6 +2454,23 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
             <span>Cette commande</span>
             <span style={{ fontWeight: 600 }}>− {(total / 100).toFixed(2)} €</span>
           </div>
+          {ecocup?.actif && gobelets > 0 && (<>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', fontSize: 14, color: COLORS.marine }}>
+              <span>Gobelets consignés{consigne.nb ? ` · ${consigne.nb} × ${((ecocup.montant || 0) / 100).toFixed(2)} €` : ''}</span>
+              <span style={{ fontWeight: 600 }}>{consigne.total ? `− ${(consigne.total / 100).toFixed(2)} €` : '0,00 €'}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '8px 10px', margin: '4px 0', borderRadius: 14, background: COLORS.bg }}>
+              <span style={{ fontSize: 13, color: COLORS.marine }}><b>J'ai déjà mes gobelets</b><br/><span style={{ color: COLORS.muted }}>Je les réutilise : pas de consigne</span></span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <button onClick={() => setDeja(Math.max(0, dejaVu - 1))} disabled={dejaVu <= 0} aria-label="Un gobelet réutilisé de moins"
+                  style={{ width: 40, height: 40, borderRadius: '50%', border: 'none', background: '#fff', fontSize: 20, fontWeight: 800, cursor: 'pointer' }}>−</button>
+                <b style={{ fontSize: 18, minWidth: 18, textAlign: 'center' }}>{dejaVu}</b>
+                <button onClick={() => setDeja(Math.min(gobelets, dejaVu + 1))} disabled={dejaVu >= gobelets} aria-label="Un gobelet réutilisé de plus"
+                  style={{ width: 40, height: 40, borderRadius: '50%', border: 'none', background: '#fff', fontSize: 20, fontWeight: 800, cursor: 'pointer' }}>+</button>
+              </span>
+            </div>
+            {consigne.total > 0 && <div style={{ fontSize: 12, color: COLORS.muted, padding: '2px 0 4px' }}>Consigne rendue sur votre solde quand vous rapportez le gobelet au bar.</div>}
+          </>)}
           <div style={{
             display: 'flex', justifyContent: 'space-between',
             paddingTop: 10, marginTop: 6,

@@ -68,6 +68,9 @@ const TX_LOOK = {
   credit_correction: { icon: Plus,  tone: 'success', sign: '' },
   debit_correction:  { icon: Minus, tone: 'coral',   sign: '' },
   don:               { icon: Heart, tone: 'coral',   sign: '' },   // don à l'ONG Ylla (20/11/2026)
+  // Gobelets consignés (écocup, 28/11/2026)
+  consigne:          { icon: Minus, tone: 'neutral', sign: '' },
+  'consigne-retour': { icon: Plus,  tone: 'success', sign: '' },
 }
 const txLook = (type) => TX_LOOK[type] || { icon: Wallet, tone: 'brand', sign: '' }
 
@@ -1769,6 +1772,7 @@ function montantSigne(t) {
 const OP_CLASSE = {
   credit: 'op_credit', credit_correction: 'op_credit', debit: 'op_debit', debit_correction: 'op_debit',
   reservation: 'op_resa', annulation: 'op_annul', remboursement: 'op_remb', don: 'op_don',
+  consigne: 'op_annul', 'consigne-retour': 'op_credit',
 }
 const opClasse = (type) => OP_CLASSE[type] || 'op_autre'
 // Mêmes couleurs que les pastilles du module CSS (.op_*), pour la pastille des fenêtres de détail
@@ -1836,6 +1840,8 @@ function statutOp(t) {
     case 'annulation':        return effetSolde(t) > 0 ? 'Recrédité sur votre solde' : 'Annulation enregistrée'
     case 'remboursement':     { const d = destinationRemboursement(t); return 'Remboursé' + (d ? ' ' + d : '') }
     case 'don':               return "Donné à l'ONG Ylla"
+    case 'consigne':          return 'Consigne des gobelets, rendue à leur retour au bar'
+    case 'consigne-retour':   return 'Consigne rendue sur votre solde'
     default:                  return 'Opération enregistrée'
   }
 }

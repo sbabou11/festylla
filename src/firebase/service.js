@@ -2218,7 +2218,9 @@ export const getNextCommandeNumero = async (evId = null) => {
  */
 // marque (écran 7, 23/11/2026) : champs ajoutés à la commande ET à la vente, ex. { panneBorne: true }
 // pour les ventes encaissées à la billetterie pendant une panne de la borne (comptées à part).
-export const createCommande = async ({ specId, specDocId = null, specNom, items, payNow, staff, code, source, remise = false, marque = null }, evId = null) => {
+// consigne (écocup, 28/11/2026) : { nb } gobelets consignés à ce paiement ; montant lu dans settings/carte,
+// nombre limité aux gobelets du panier ; opération à part 'consigne' (pas une vente)
+export const createCommande = async ({ specId, specDocId = null, specNom, items, payNow, staff, code, source, remise = false, marque = null, consigne = null }, evId = null) => {
   const eventId = evId || getEventId()
   if (!eventId) throw new Error('Aucun événement courant')
   if (!specId) throw new Error('Spectateur requis')
@@ -2309,9 +2311,16 @@ export const createCommande = async ({ specId, specDocId = null, specNom, items,
       // Lire les stocks de tous les items du menu
       const stockRefs = items.map(it => doc(db, 'events', eventId, 'menu', it.id))
       const stockDocs = await Promise.all(stockRefs.map(r => txn.get(r)))
+      const carteSnap = consigne && consigne.nb > 0 ? await txn.get(doc(db, 'events', eventId, 'settings', 'carte')) : null
+
+      // Consigne des gobelets : montant de la carte, au plus un gobelet par boisson servie en gobelet
+      const eco = carteSnap && carteSnap.exists() ? carteSnap.data().ecocup : null
+      const gobeletsPanier = items.reduce((n, it, i) => n + (stockDocs[i].data()?.ecocup === true ? (Number(it.qty) || 0) : 0), 0)
+      const nbConsigne = eco && eco.actif === true && Number(eco.montant) > 0 ? Math.min(Math.max(0, Math.floor(Number(consigne?.nb) || 0)), gobeletsPanier) : 0
+      const montantConsigne = nbConsigne * Math.round(Number(eco?.montant) || 0)
 
       // ─── PHASE 2 : VÉRIFICATIONS ───
-      if (soldeBefore < total) throw new Error('Solde insuffisant')
+      if (soldeBefore < total + montantConsigne) throw new Error('Solde insuffisant')
       const soldeAfter = soldeBefore - total
       for (let i = 0; i < items.length; i++) {
         const data = stockDocs[i].data()
@@ -2322,7 +2331,15 @@ export const createCommande = async ({ specId, specDocId = null, specNom, items,
       }
 
       // ─── PHASE 3 : TOUTES LES ÉCRITURES ───
-      txn.update(specRef, { solde: increment(-total) })
+      txn.update(specRef, { solde: increment(-(total + montantConsigne)) })
+      if (montantConsigne > 0) {
+        txn.set(doc(collection(db, 'events', eventId, 'transactions')), {
+          specId, specNom: specData.nom || '—', type: 'consigne', nb: nbConsigne, montantUnit: Math.round(Number(eco.montant)),
+          label: `Consigne · ${nbConsigne} gobelet${nbConsigne > 1 ? 's' : ''}`, montant: montantConsigne, staff: staff || '—',
+          soldeBefore: soldeAfter, soldeAfter: soldeAfter - montantConsigne, commandeNumero: numero,
+          ...(source ? { source } : {}), date: nowStr(), timestamp: now.toISOString(), heure: now.toLocaleTimeString('fr-FR'), createdAt: serverTimestamp(),
+        })
+      }
       for (let i = 0; i < items.length; i++) {
         txn.update(stockRefs[i], { stock: (stockDocs[i].data().stock || 0) - items[i].qty })
       }
@@ -2720,7 +2737,9 @@ export const lireCode = async (code, evId = null) => {
  */
 // guichet (écran 7, 23/11/2026) : nom de la personne de la billetterie qui imprime elle-même les
 // tickets pendant une panne de la borne (le code n'est alors jamais remis au client).
-export const utiliserCode = async (code, evId = null, { stands = [], guichet = null } = {}) => {
+// gobeletsTenus (écocup, 28/11/2026) : gobelets déjà en consigne sur le compte (donnés par /api/qr) ;
+// ils sont réutilisés, seuls les gobelets en plus sont consignés
+export const utiliserCode = async (code, evId = null, { stands = [], guichet = null, gobeletsTenus = 0 } = {}) => {
   const eventId = evId || getEventId()
   if (!CODE_RE.test(code || '')) throw new Error('Code à 6 chiffres attendu')
   const numero = await getNextCommandeNumero(eventId)
@@ -2742,6 +2761,7 @@ export const utiliserCode = async (code, evId = null, { stands = [], guichet = n
       // Lectures : compte du spectateur et articles (prix, stand et stock du moment)
       const specRef = doc(db, 'events', eventId, 'spectateurs', String(data.specDocId || data.specId))
       const specSnap = await txn.get(specRef)
+      const carteSnap = await txn.get(doc(db, 'events', eventId, 'settings', 'carte'))
       if (!specSnap.exists() || specSnap.data().id !== data.specId) throw new Error('Compte introuvable. Passez à la billetterie.')
       const menuRefs = items.map(it => doc(db, 'events', eventId, 'menu', String(it.id)))
       const menuSnaps = await Promise.all(menuRefs.map(ref => txn.get(ref)))
@@ -2755,13 +2775,26 @@ export const utiliserCode = async (code, evId = null, { stands = [], guichet = n
           ...(st ? { standId: st.id, standNumero: st.numero } : {}) }
       })
       total = items.reduce((s, l) => s + l.total, 0)
+      // Consigne : gobelets du panier moins ceux déjà en consigne sur le compte
+      const eco = carteSnap.exists() ? carteSnap.data().ecocup : null
+      const gobeletsPanier = items.reduce((n, l, i) => n + (menuSnaps[i].data()?.ecocup === true ? l.qty : 0), 0)
+      const nbConsigne = eco && eco.actif === true && Number(eco.montant) > 0 ? Math.max(0, gobeletsPanier - Math.max(0, Math.floor(Number(gobeletsTenus) || 0))) : 0
+      const montantConsigne = nbConsigne * Math.round(Number(eco?.montant) || 0)
       const soldeBefore = specSnap.data().solde || 0
-      if (soldeBefore < total) {
+      if (soldeBefore < total + montantConsigne) {
         throw new Error(`Solde insuffisant (${(soldeBefore / 100).toFixed(2)} € disponibles, ${(total / 100).toFixed(2)} € requis). Rechargez dans votre espace ou à la billetterie, puis retapez votre code.`)
       }
       specId = data.specId; specNom = specSnap.data().nom || data.specNom || '—'; paidBy = 'Borne (code en ligne)'
       // Écritures : solde, stock, vente
-      txn.update(specRef, { solde: increment(-total) })
+      txn.update(specRef, { solde: increment(-(total + montantConsigne)) })
+      if (montantConsigne > 0) {
+        txn.set(doc(collection(db, 'events', eventId, 'transactions')), {
+          specId, specNom, type: 'consigne', nb: nbConsigne, montantUnit: Math.round(Number(eco.montant)),
+          label: `Consigne · ${nbConsigne} gobelet${nbConsigne > 1 ? 's' : ''} (code ${code})`, montant: montantConsigne, staff: 'Borne',
+          soldeBefore: soldeBefore - total, soldeAfter: soldeBefore - total - montantConsigne, code, commandeNumero: numero,
+          date: nowStr(), timestamp: now.toISOString(), heure: now.toLocaleTimeString('fr-FR'), createdAt: serverTimestamp(),
+        })
+      }
       items.forEach((l, i) => txn.update(menuRefs[i], { stock: (menuSnaps[i].data().stock || 0) - l.qty }))
       txn.set(doc(collection(db, 'events', eventId, 'transactions')), {
         specId, specNom, type: 'debit',

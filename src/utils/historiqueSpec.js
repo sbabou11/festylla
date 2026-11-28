@@ -13,12 +13,14 @@ export function effetSolde(t) {
     case 'credit':
     case 'credit_correction':
     case 'annulation':          // ticket remboursé ou vente annulée : le solde est recrédité
+    case 'consigne-retour':     // gobelets rendus au bar (écocup, 28/11/2026)
       return m
     case 'debit':
     case 'reservation':
     case 'remboursement':       // solde rendu au spectateur (carte, espèces)
     case 'debit_correction':
     case 'don':                 // solde donné à l'ONG Ylla (20/11/2026)
+    case 'consigne':            // consigne des gobelets (écocup, 28/11/2026) : pas une vente
       return -m
     default:
       return 0

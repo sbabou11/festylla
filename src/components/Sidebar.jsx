@@ -11,7 +11,7 @@ import {
   BarChart3, AlertTriangle, PanelLeftClose, PanelLeftOpen, X, LogOut,
   Sun, Moon, Palette, ClipboardList, Calculator,
   Music2, ChevronDown, ArrowLeftRight, Banknote, Briefcase, Building2, KeyRound,
-  Watch, Mic,
+  Watch, Mic, CupSoda,
 } from 'lucide-react'
 import clsx from 'clsx'
 import useAppStore   from '../store/useAppStore'
@@ -58,6 +58,7 @@ export const ALL_PAGES = {
   remboursement:        { icon: Banknote,        label: 'Remboursement' },
   'lien-perdu':         { icon: KeyRound,        label: 'Lien perdu' },
   bracelets:            { icon: Watch,           label: 'Bracelets' },
+  gobelets:             { icon: CupSoda,         label: 'Gobelets' },
   debit:                { icon: ShoppingCart,    label: 'Encaisser' },
   carte:                { icon: UtensilsCrossed, label: 'La carte' },
   'mon-profil':         { icon: User,            label: 'Mon profil' },
@@ -74,7 +75,7 @@ const LS_OPEN = 'yllacash-sidebar-rubriques' // rubriques dépliées
 
 // Pages rangées sous chaque rubrique : elles se déplient sur place dans le menu
 const HUB_CHILDREN = {
-  operations:         ['debit', 'credit', 'commande-sur-place', 'nouveau', 'remboursement', 'lien-perdu', 'bracelets', 'transactions', 'reservations-admin', 'alertes'],
+  operations:         ['debit', 'credit', 'commande-sur-place', 'nouveau', 'remboursement', 'lien-perdu', 'bracelets', 'gobelets', 'transactions', 'reservations-admin', 'alertes'],
   'equipe-hub':       ['staff', 'benevoles'],
   'spectateurs-hub':  ['entree', 'spectateurs'],
   finances:           ['exposants', 'cachets'],
@@ -126,7 +127,7 @@ export default function Sidebar({
   // (Elles restent accessibles via les pancartes des hubs.)
   const HUB_HIDDEN_FROM_SIDEBAR = [
     // Hub Opérations
-    'credit', 'commande-sur-place', 'debit', 'remboursement', 'lien-perdu', 'bracelets', 'transactions', 'reservations-admin', 'nouveau', 'alertes',
+    'credit', 'commande-sur-place', 'debit', 'remboursement', 'lien-perdu', 'bracelets', 'gobelets', 'transactions', 'reservations-admin', 'nouveau', 'alertes',
     // Hub Équipe & Bénévoles
     'benevoles', 'staff',
     // Hub Spectateurs & Accès
