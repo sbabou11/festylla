@@ -11,7 +11,7 @@ import {
   BarChart3, AlertTriangle, PanelLeftClose, PanelLeftOpen, X, LogOut,
   Sun, Moon, Palette, ClipboardList, Calculator,
   Music2, ChevronDown, ArrowLeftRight, Banknote, Briefcase, Building2, KeyRound,
-  Watch, Mic, CupSoda,
+  Watch, Mic, CupSoda, Radio,
 } from 'lucide-react'
 import clsx from 'clsx'
 import useAppStore   from '../store/useAppStore'
@@ -29,6 +29,7 @@ export const ALL_PAGES = {
   accueil:              { icon: Home,            label: 'Accueil' },
   dashboard:            { icon: LayoutDashboard, label: 'Tableau de bord' },
   analytics:            { icon: BarChart3,       label: 'Analytics' },
+  direct:               { icon: Radio,           label: 'En direct' },
   cloture:              { icon: Calculator,      label: 'Clôture de caisse' },
   alertes:              { icon: AlertTriangle,   label: 'Alertes financières',   badge: 'alertes' },
   comptabilite:         { icon: Briefcase,        label: 'Comptabilité' },

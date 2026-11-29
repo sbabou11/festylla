@@ -53,6 +53,7 @@ const PAGES = {
   'qr-entree':          lazy(() => import('./pages/admin/QrEntree')),
   entree:               lazy(() => import('./pages/billetterie/Entree')),
   analytics:            lazy(() => import('./pages/admin/Analytics')),
+  direct:               lazy(() => import('./pages/admin/Direct')),
   cloture:              lazy(() => import('./pages/admin/Cloture')),
   alertes:              lazy(() => import('./pages/admin/Alertes')),
   comptabilite:         lazy(() => import('./pages/admin/Comptabilite')),
@@ -84,7 +85,7 @@ const PAGES = {
 }
 
 const PAGE_TITLES = {
-  evenements: 'Événements', accueil: 'Accueil', dashboard: 'Tableau de bord', analytics: 'Analytics', 'qr-entree': 'QR code entrée', entree: 'Entrée', cloture: 'Clôture de caisse', benevoles: 'Bénévoles', alertes: 'Alertes financières',
+  evenements: 'Événements', accueil: 'Accueil', dashboard: 'Tableau de bord', analytics: 'Analytics', direct: 'En direct', 'qr-entree': 'QR code entrée', entree: 'Entrée', cloture: 'Clôture de caisse', benevoles: 'Bénévoles', alertes: 'Alertes financières',
   'reservations-admin': 'Réservations', spectateurs: 'Spectateurs', transactions: 'Transactions',
   cachets: 'Cachets artistes',
   comptabilite: 'Comptabilité',

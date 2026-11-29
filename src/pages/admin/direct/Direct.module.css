@@ -1,0 +1,110 @@
+/* Page « En direct » (maquette validée le 29/11/2026) */
+.page { display: grid; gap: var(--space-4); min-width: 0; }
+.flex { flex: 1; min-width: 0; }
+
+.tete { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.titreGrand { font: 800 26px var(--font-display); color: var(--text); }
+.pastille { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-12); font-weight: 700; color: var(--green); }
+.pastille i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: pouls 2s ease-in-out infinite; }
+@keyframes pouls { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pastille i { animation: none; } }
+.select {
+  height: 40px; border-radius: var(--radius-md); border: 1px solid var(--border2); background: var(--page);
+  color: var(--text); padding: 0 12px; font: 600 var(--fs-13) var(--font); max-width: 100%;
+}
+.btnGrand {
+  display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px;
+  border-radius: var(--radius); border: 1px solid var(--border2); background: var(--bg2);
+  color: var(--text); font: 700 var(--fs-13) var(--font); cursor: pointer;
+}
+
+.chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.chiffre {
+  display: grid; gap: 4px; align-content: start; padding: 16px 18px;
+  background: var(--page); border: 1px solid var(--border); border-radius: var(--radius-xl);
+}
+.lab { font-size: var(--fs-11); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.num { font: 800 30px var(--font-display); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.sub { font-size: var(--fs-12); color: var(--muted); }
+.coral { color: var(--coral); }
+.gold { color: var(--gold); }
+.teal { color: var(--brand); }
+.red { color: var(--red); }
+
+.deux { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--space-4); }
+
+.stands { display: grid; }
+.stand {
+  display: grid; grid-template-columns: minmax(100px, 160px) minmax(40px, 1fr) 84px 68px 100px;
+  gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); font-size: var(--fs-13);
+}
+.stand:first-child { border-top: none; }
+.standNom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barre { height: 10px; border-radius: 6px; background: var(--bg3); overflow: hidden; }
+.barre i { display: block; height: 100%; border-radius: 6px; background: var(--coral); transition: width var(--dur-slow) var(--ease); }
+.montant { text-align: right; font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+.evo { display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; font-weight: 700; }
+.evoHaut { color: var(--green); }
+.evoBas { color: var(--red); }
+.evoNeutre { color: var(--muted); text-align: right; }
+.attente { text-align: right; }
+.tiret { color: var(--muted); }
+
+.legende { display: flex; gap: 16px; font-size: var(--fs-12); color: var(--muted); margin-bottom: 8px; }
+.legende i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; }
+.lAuj { background: var(--brand); }
+.lHier { background: var(--brand-light); }
+.aff { display: flex; align-items: flex-end; gap: 5px; height: 150px; }
+.col { flex: 1; height: 100%; position: relative; display: flex; align-items: flex-end; }
+.hier { position: absolute; inset: auto 0 0 0; background: var(--brand-light); border-radius: 5px; }
+.auj { position: relative; width: 100%; background: var(--brand); border-radius: 5px; transition: height var(--dur-slow) var(--ease); }
+.encours { background: var(--coral); }
+.heures { display: flex; gap: 5px; margin-top: 6px; }
+.heures span { flex: 1; font-size: var(--fs-11); color: var(--muted); white-space: nowrap; }
+.note { margin: 6px 0 0; font-size: var(--fs-12); color: var(--muted); }
+
+.ruptures { display: grid; }
+.rupture { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+.rupture:first-child { border-top: none; }
+.rupture .flex { display: grid; }
+.rien { margin: 0; color: var(--muted); font-size: var(--fs-13); }
+.lien { border: none; background: none; color: var(--brand); font: 700 var(--fs-12) var(--font); cursor: pointer; padding: 0; }
+
+.vide { display: grid; justify-items: center; gap: 4px; padding: 26px 10px; color: var(--muted); text-align: center; font-size: var(--fs-13); }
+.vide b { color: var(--text); }
+.mention { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-12); color: var(--muted); }
+
+/* Grand écran : par-dessus le menu et la barre du haut, chiffres grossis */
+.calque { position: fixed; inset: 0; z-index: 1000; overflow: auto; background: var(--bg); padding: 22px 28px; }
+.grand .num { font-size: 48px; }
+.grand .lab { font-size: var(--fs-13); }
+.grand .sub { font-size: var(--fs-15); }
+.grand .chiffre { padding: 22px 24px; }
+.grand .stand { font-size: var(--fs-18); padding: 12px 0; grid-template-columns: minmax(140px, 220px) minmax(60px, 1fr) 120px 90px 120px; }
+.grand .barre { height: 14px; }
+.grand .aff { height: 220px; }
+.grand .rupture { font-size: var(--fs-18); }
+
+@media (max-width: 1024px) {
+  .deux { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .chiffre { padding: 10px 12px; }
+  .num { font-size: 22px; }
+  .btnGrand { display: none; }
+  .select { flex: 1; }
+  .stand { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+  .stand .barre, .stand .attente { display: none; }
+  .aff { gap: 3px; }
+}
+
+/* Bloc de l'Accueil */
+.resume { display: grid; gap: 10px; margin: 0; }
+.resume div { display: flex; justify-content: space-between; gap: 12px; font-size: var(--fs-13); }
+.resume dt { color: var(--text); }
+.resume dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.ouvrir {
+  margin-top: 14px; width: 100%; min-height: 44px; border: none; border-radius: var(--radius);
+  background: var(--brand); color: var(--on-brand); font: 700 var(--fs-15) var(--font); cursor: pointer;
+}

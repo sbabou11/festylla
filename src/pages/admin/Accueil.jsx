@@ -15,7 +15,7 @@ import {
   PlusCircle, ShoppingCart, Package, Bookmark, QrCode, Users, Wallet, Target, Receipt,
   Calculator, UtensilsCrossed, Settings as SettingsIcon, BarChart3, ChevronRight, ChevronUp, ChevronDown,
   Music2, Banknote, SlidersHorizontal, RotateCcw, LayoutGrid, Zap, Activity,
-  AlertTriangle, List, TrendingUp, Mic, CalendarDays, HandHeart, UserPlus, Eye, Briefcase, ShoppingBag,
+  AlertTriangle, List, TrendingUp, Radio, Mic, CalendarDays, HandHeart, UserPlus, Eye, Briefcase, ShoppingBag,
 } from 'lucide-react'
 import clsx from 'clsx'
 import useAppStore   from '../../store/useAppStore'
@@ -32,6 +32,7 @@ import { dayStats, hourlyFlow, topSellers, dashboardAlerts, txTime, dayStart } f
 import { stockForecast } from '../../utils/analyticsData'
 import { Stat, Card, Tabs, Button, Empty, Dialog, Sheet, Field, AnimatedNumber, toast } from '../../ui'
 import FlowChart  from './dashboard/FlowChart'
+import { DirectBlock } from './Direct'
 import GoalRing, { useGoalParty } from './dashboard/GoalRing'
 import ResaKanban from './dashboard/ResaKanban'
 import {
@@ -61,6 +62,7 @@ const BLOCKS = [
   { id: 'alertes',      label: 'Alertes',               desc: 'Soldes négatifs, écarts, stocks',        icon: AlertTriangle, tone: 'gold',    span: 'side' },
   { id: 'transactions', label: 'Dernières transactions', desc: 'Les 7 plus récentes',                   icon: List,          tone: 'brand',   span: 'half' },
   { id: 'top-articles', label: 'Top articles du jour',  desc: 'Meilleures ventes depuis minuit',        icon: TrendingUp,    tone: 'coral',   span: 'half' },
+  { id: 'direct',       label: 'En direct',             desc: "Ventes de l'heure, attente, ruptures",   icon: Radio,         tone: 'coral',   span: 'third' },
   { id: 'cachets',      label: 'Cachets',               desc: 'À payer et payés',                       icon: Mic,           tone: 'gold',    span: 'third' },
   { id: 'planning',     label: 'Prochains créneaux',    desc: 'Planning artistes à venir',              icon: CalendarDays,  tone: 'brand',   span: 'third' },
   { id: 'stocks',       label: 'Stocks',                desc: 'Ruptures et stocks bas',                 icon: Package,       tone: 'gold',    span: 'third' },
@@ -540,6 +542,7 @@ export default function Accueil({ onNavigate, view }) {
     alertes:        can('alertes'),
     transactions:   can('transactions'),
     'top-articles': globalView,
+    direct:         can('direct'),
     cachets:        can('cachets'),
     planning:       can('planning'),
     stocks:         globalView || can('menu'),
@@ -935,6 +938,7 @@ export default function Accueil({ onNavigate, view }) {
       case 'top-articles': return <TopArticlesBlock go={can('analytics') ? go : null} />
       case 'cachets':      return <CachetsBlock go={go} />
       case 'planning':     return <PlanningBlock go={go} />
+      case 'direct':       return <DirectBlock go={go} />
       case 'stocks':       return <StocksBlock go={can('menu') ? go : null} />
       case 'depenses':     return <DepensesBlock go={go} />
       case 'spectateurs':  return <SpectateursBlock go={can('spectateurs') ? go : null} />

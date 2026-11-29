@@ -18,6 +18,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint'
 import CommandPalette from '../../components/CommandPalette'
 import Dashboard from '../admin/Dashboard'
 import Analytics from '../admin/Analytics'
+import Direct from '../admin/Direct'
 import Cloture from '../admin/Cloture'
 import Planning from '../admin/Planning'
 import Staff from '../admin/Staff'
@@ -54,13 +55,13 @@ const NAMES = ['Léa Martin', 'Karim Benali', 'Inès Diallo', 'Tom Robert', 'Awa
 const ITEMS = [['Bière pression', 500], ['Limonade maison', 350], ['Bissap', 300], ['Crêpe', 400], ['Burger', 900], ['Eau 50 cl', 150]]
 const STAFF = ['Bar Scène A', 'Stand Crêpes', 'Bar Scène B']
 const CAISSES = ['Caisse Awa', 'Caisse Karim']
-const PAGES  = { analytics: Analytics, cloture: Cloture, planning: Planning, staff: Staff, menu: Menu, settings: Settings, transactions: Transactions, alertes: Alertes,
+const PAGES  = { analytics: Analytics, direct: Direct, cloture: Cloture, planning: Planning, staff: Staff, menu: Menu, settings: Settings, transactions: Transactions, alertes: Alertes,
   'qr-entree': QrEntree, benevoles: Benevoles, 'reservations-admin': Reservations, spectateurs: Spectateurs, 'mon-profil': MonProfil,
   nouveau: Nouveau, credit: Credit, debit: Debit,
   accueil: Accueil, comptabilite: Comptabilite, operations: Operations, 'equipe-hub': EquipeHub, 'spectateurs-hub': SpectateursHub,
   cachets: Cachets, 'gestion-artistes': GestionArtistes, exposants: Exposants, finances: Finances, remboursement: Remboursement,
   evenements: Evenements, entree: Entree, artistes: Artistes }
-const TITLES = { analytics: 'Analytics', cloture: 'Clôture de caisse', planning: 'Planning Festival', staff: 'Équipe', menu: 'Carte & menu', settings: 'Paramètres', transactions: 'Transactions', alertes: 'Alertes financières',
+const TITLES = { analytics: 'Analytics', direct: 'En direct', cloture: 'Clôture de caisse', planning: 'Planning Festival', staff: 'Équipe', menu: 'Carte & menu', settings: 'Paramètres', transactions: 'Transactions', alertes: 'Alertes financières',
   'qr-entree': 'QR code entrée', benevoles: 'Bénévoles', 'reservations-admin': 'Réservations', spectateurs: 'Spectateurs', 'mon-profil': 'Mon profil',
   nouveau: 'Nouveau QR', credit: 'Créditer', debit: 'Encaisser',
   accueil: 'Accueil', comptabilite: 'Comptabilité', operations: 'Opérations', 'equipe-hub': 'Équipe & Bénévoles', 'spectateurs-hub': 'Spectateurs & Accès',
