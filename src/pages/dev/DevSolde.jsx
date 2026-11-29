@@ -53,7 +53,7 @@ const DEMO = {
     { id: 'm1', nom: 'Bière pression', prix: 500, stock: 42, cat: 'Bières', standId: 's2' },
     { id: 'm2', nom: 'Bissap', prix: 350, stock: 6, cat: 'Sans alcool', standId: 's2' },
     { id: 'm3', nom: 'Soda', prix: 250, stock: 0, cat: 'Sans alcool', standId: 's2' },
-    { id: 'm4', nom: 'Yassa poulet', prix: 900, stock: 40, cat: 'Plat viande', standId: 's4', halal: true, halalCertificateur: 'Organisme de démo', allergenes: ['moutarde'] },
+    { id: 'm4', nom: 'Yassa poulet', nomEn: 'Chicken yassa', descriptionEn: 'Chicken marinated in lemon and onions, with rice.', prix: 900, stock: 40, cat: 'Plat viande', standId: 's4', halal: true, halalCertificateur: 'Organisme de démo', allergenes: ['moutarde'] },
     { id: 'm9', nom: 'Mafé bœuf', prix: 1000, stock: 25, cat: 'Plat viande', standId: 's4', halal: true, halalCertificateur: 'Organisme de démo', allergenes: ['arachides'] },
     { id: 'm5', nom: 'Thiéboudienne', prix: 900, stock: 30, cat: 'Plat poisson', standId: 's4', allergenes: ['poissons', 'celeri'] },
     { id: 'm6', nom: 'Alloco', prix: 300, stock: 50, cat: 'Accompagnements', standId: 's4', vegan: true, vege: true },

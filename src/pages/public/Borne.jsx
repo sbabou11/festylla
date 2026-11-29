@@ -48,6 +48,7 @@ import { BoutonImprimante, Progression } from './borne/BorneImprimante'
 import { apiFetch } from '../../firebase/session'
 import useAttente from '../../hooks/useAttente'
 import { LANGUE, tr } from '../../i18n/borne'
+import { nomArticle, nomFrancaisSiTraduit } from '../../i18n/langue'
 import { standsAvecAttente } from './spectateur/AttenteStands'
 import { LIBELLE_NIVEAU } from '../../utils/attente'
 
@@ -2059,7 +2060,7 @@ function MenuCard({ item, qty, onAdd, onRemove, onShowInfo, benevole = false, in
             filter: 'blur(18px) brightness(0.6)',
             transform: 'scale(1.15)',
           }}/>
-          <img src={photoSrc} alt={item.nom}
+          <img src={photoSrc} alt={nomArticle(item, LANGUE.code)}
             style={{
               position: 'absolute', inset: 0,
               margin: 'auto',
@@ -2139,7 +2140,8 @@ function MenuCard({ item, qty, onAdd, onRemove, onShowInfo, benevole = false, in
           display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
           overflow: 'hidden',
           textShadow: '0 1px 3px rgba(0,0,0,0.5)',
-        }}>{item.nom}</div>
+        }}>{nomArticle(item, LANGUE.code)}
+          {nomFrancaisSiTraduit(item, LANGUE.code) && <span lang="fr" style={{ display: 'block', fontSize: 12, fontWeight: 500, opacity: 0.85 }}>{item.nom}</span>}</div>
         <div style={{
           display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
         }}>
@@ -2568,7 +2570,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
             }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 600, color: COLORS.text, marginBottom: 2 }}>
-                  {item.nom}
+                  {nomArticle(item, LANGUE.code)}
                 </div>
                 <div style={{ fontSize: 12, color: COLORS.muted }}>
                   {((item.prix || 0) / 100).toFixed(2)} € / {tr('unité')}

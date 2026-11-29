@@ -114,6 +114,11 @@ export default function Menu() {
   }, [catsRetry])
 
   useEffect(() => watchCarte(currentEventId, setCarte, err => console.warn('carte listener error:', err)), [currentEventId])
+  // Amélioration 6 (29/11/2026) : champs anglais seulement si l'admin propose l'anglais (Paramètres › Langues)
+  const [anglais, setAnglais] = useState(false)
+  useEffect(() => currentEventId
+    ? onSnapshot(doc(db, 'events', currentEventId, 'settings', 'global'), snap => setAnglais(snap.data()?.anglais === true), () => {})
+    : undefined, [currentEventId])
 
   const { rayons, stands } = carte
   const rayonIds = new Set(rayons.map(r => r.id))
@@ -274,7 +279,7 @@ export default function Menu() {
     setItemForm({
       nom:'', prix:0, stock:100, cat: categories[0]?.nom || '', typeConsommation:'', alcool: false, ecocup: false,
       vege: false, vegan: false, halal: false, halalCertificateur: '',
-      description: '', allergenes: [], allergenesCustom: [], standId: stands.length === 1 ? stands[0].id : '',
+      description: '', nomEn: '', descriptionEn: '', allergenes: [], allergenesCustom: [], standId: stands.length === 1 ? stands[0].id : '',
     })
     setItemTried(false)
     setEditingItem('new')
@@ -287,6 +292,7 @@ export default function Menu() {
       seuilAlerte:m.seuilAlerte??10, typeConsommation:m.typeConsommation||'', alcool: m.alcool === true, ecocup: m.ecocup === true,
       vege: m.vege === true || m.vegan === true, vegan: m.vegan === true, halal: m.halal === true, halalCertificateur: m.halalCertificateur || '',
       description: m.description || '',
+      nomEn: m.nomEn || '', descriptionEn: m.descriptionEn || '',
       allergenes: Array.isArray(m.allergenes) ? m.allergenes : [],
       allergenesCustom: Array.isArray(m.allergenesCustom) ? m.allergenesCustom : [],
       standId: standById.has(m.standId) ? m.standId : '',
@@ -318,6 +324,9 @@ export default function Menu() {
         halal: itemForm.halal === true && !!(itemForm.halalCertificateur || '').trim(),
         halalCertificateur: itemForm.halal === true ? (itemForm.halalCertificateur || '').trim().slice(0, 80) : '',
         description: (itemForm.description || '').trim(),
+        // Amélioration 6 (29/11/2026) : nom et composition en anglais, facultatifs (gardés même si l'anglais est désactivé)
+        nomEn: (itemForm.nomEn || '').trim().slice(0, 120),
+        descriptionEn: (itemForm.descriptionEn || '').trim(),
         allergenes: Array.isArray(itemForm.allergenes) ? itemForm.allergenes : [],
         allergenesCustom: Array.isArray(itemForm.allergenesCustom)
           ? itemForm.allergenesCustom.filter(v => v && v.trim()).map(v => v.trim())
@@ -740,6 +749,22 @@ export default function Menu() {
                     rows={2}
                   />
                 </label>
+
+                {/* Anglais (amélioration 6, maquette validée le 29/11/2026) : seulement si l'anglais est proposé */}
+                {anglais && (<>
+                  <label className={s.field}>
+                    <span className={s.label}>Nom en anglais <span className={s.fieldHint}>(facultatif)</span></span>
+                    <input className={s.input} value={itemForm.nomEn || ''} maxLength={120} lang="en"
+                      onChange={e => setItemForm(f => ({ ...f, nomEn: e.target.value }))} placeholder="ex : Chicken yassa"/>
+                  </label>
+                  <label className={s.field}>
+                    <span className={s.label}>Composition en anglais <span className={s.fieldHint}>(facultatif)</span></span>
+                    <textarea className={clsx(s.input, s.textarea)} value={itemForm.descriptionEn || ''} rows={2} lang="en"
+                      onChange={e => setItemForm(f => ({ ...f, descriptionEn: e.target.value }))}
+                      placeholder="ex : Chicken marinated in lemon and onions, with rice."/>
+                    <span className={s.fieldHint}>Laissés vides, le nom et la composition en français s'affichent aussi en anglais. Les allergènes et les régimes se traduisent tout seuls. À relire : ce texte engage l'organisation.</span>
+                  </label>
+                </>)}
 
                 {/* Régime déclaré par le stand (filtres alimentaires, maquette validée le 29/11/2026) */}
                 <div className={s.field}>

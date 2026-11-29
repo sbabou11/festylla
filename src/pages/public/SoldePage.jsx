@@ -59,6 +59,7 @@ import CheckUpdateButton from '../../components/CheckUpdateButton'
 import useRetourFerme from '../../hooks/useRetourFerme'
 import { remonter, garderPlace, remettrePlace } from '../../utils/placePage'
 import { tr, LANGUE, locale, lireLangue, garderLangue } from '../../i18n/spectateur'
+import { nomArticle } from '../../i18n/langue'
 const gl = () => (LANGUE.code === 'en' ? 'labelEn' : 'label')
 
 const PAGE_SIZE = 15
@@ -1413,7 +1414,7 @@ export default function SoldePage({ demo = null }) {
                     return (
                       <div key={m.id} className={clsx(sp.mCard, q > 0 && sp.mCardOn, stock === 0 && sp.mCardOut)}>
                         <button type="button" className={clsx(sp.mOpen, 'nv-press')} onClick={() => setFiche(m)}
-                          aria-label={tr("Fiche de {nom}, {v}{v2}{v3}", { nom: m.nom, v: fmt(m.prix || 0), v2: q ? tr(', {q} au panier', { q }) : '', v3: stock === 0 ? tr(', en rupture') : '' })}>
+                          aria-label={tr("Fiche de {nom}, {v}{v2}{v3}", { nom: nomArticle(m, LANGUE.code), v: fmt(m.prix || 0), v2: q ? tr(', {q} au panier', { q }) : '', v3: stock === 0 ? tr(', en rupture') : '' })}>
                           {photo ? (<>
                             <span className={sp.mBlur} style={{ backgroundImage: `url(${photo})` }} aria-hidden="true" />
                             <img className={sp.mImg} src={photo} alt="" />
@@ -1433,15 +1434,15 @@ export default function SoldePage({ demo = null }) {
                               {regimesDe(m).includes('halal') && <span className={sp.mHalal}>{tr("Halal")}</span>}
                             </span>
                           )}
-                          <span className={sp.mName}>{m.nom}</span>
+                          <span className={sp.mName}>{nomArticle(m, LANGUE.code)}</span>
                           <span className={sp.mPrice}>{fmt(m.prix || 0)}</span>
                         </button>
                         <div className={sp.mActs}>
                           {q > 0 && <>
-                            <button type="button" className={clsx(sp.mBtn, sp.mBtnMoins, 'nv-press')} onClick={() => changeQty(m.id, -1)} aria-label={tr("Retirer un {nom}", { nom: m.nom })}><Minus size={18} aria-hidden="true" /></button>
+                            <button type="button" className={clsx(sp.mBtn, sp.mBtnMoins, 'nv-press')} onClick={() => changeQty(m.id, -1)} aria-label={tr("Retirer un {nom}", { nom: nomArticle(m, LANGUE.code) })}><Minus size={18} aria-hidden="true" /></button>
                             <b className={sp.mQ} aria-live="polite">{q}</b>
                           </>}
-                          <button type="button" className={clsx(sp.mBtn, 'nv-press')} onClick={() => ajouterArticle(m.id, 1)} disabled={stock === 0 || q >= stock} aria-label={tr("Ajouter un {nom}", { nom: m.nom })}><Plus size={18} aria-hidden="true" /></button>
+                          <button type="button" className={clsx(sp.mBtn, 'nv-press')} onClick={() => ajouterArticle(m.id, 1)} disabled={stock === 0 || q >= stock} aria-label={tr("Ajouter un {nom}", { nom: nomArticle(m, LANGUE.code) })}><Plus size={18} aria-hidden="true" /></button>
                         </div>
                       </div>
                     )

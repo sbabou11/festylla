@@ -14,3 +14,10 @@ export const remplir = (s, vars) => vars ? String(s).replace(/\{(\w+)\}/g, (_, k
 export function traducteur(table) {
   return (langue, fr, vars) => remplir(langue === 'en' ? (table[fr] ?? fr) : fr, vars)
 }
+
+/** Nom d'un article dans la langue choisie : le nom anglais facultatif de la fiche, sinon le français */
+export const nomArticle = (m, langue) => (langue === 'en' && String(m?.nomEn || '').trim()) ? m.nomEn.trim() : (m?.nom || '')
+/** Composition dans la langue choisie, même règle */
+export const descriptionArticle = (m, langue) => (langue === 'en' && String(m?.descriptionEn || '').trim()) ? m.descriptionEn.trim() : (m?.description || '')
+/** Nom français rappelé sous le nom anglais (pour le dire au stand), seulement s'il diffère */
+export const nomFrancaisSiTraduit = (m, langue) => (langue === 'en' && String(m?.nomEn || '').trim() && m.nomEn.trim() !== m.nom) ? m.nom : ''

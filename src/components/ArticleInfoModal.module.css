@@ -32,3 +32,6 @@
   .hero { aspect-ratio: auto; height: min(34vh, 230px); }
   .body { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
 }
+
+/* Nom français rappelé sous le nom anglais (amélioration 6, 29/11/2026) */
+.nomFr { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; opacity: .7; }

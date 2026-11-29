@@ -19,7 +19,7 @@ import { ALLERGENES_BY_CODE, labelAllergene } from '../utils/allergenes'
 import { REGIMES, regimesDe } from '../menu/regimes'
 import s from './ArticleInfoModal.module.css'
 import useRetourFerme from '../hooks/useRetourFerme'
-import { traducteur } from '../i18n/langue'
+import { traducteur, nomArticle, descriptionArticle, nomFrancaisSiTraduit } from '../i18n/langue'
 
 // Anglais (amélioration 6, 29/11/2026) : seulement si l'écran appelant passe langue='en'
 const traduire = traducteur({
@@ -49,7 +49,10 @@ export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty
   const allergenes = Array.isArray(item.allergenes) ? item.allergenes : []
   const allergenesCustom = Array.isArray(item.allergenesCustom) ? item.allergenesCustom : []
   const hasAllergenes = allergenes.length > 0 || allergenesCustom.length > 0
-  const hasDescription = item.description && item.description.trim().length > 0
+  const nom = nomArticle(item, langue)
+  const description = descriptionArticle(item, langue)
+  const nomFr = nomFrancaisSiTraduit(item, langue)
+  const hasDescription = description && description.trim().length > 0
   const regimes = regimesDe(item)   // filtres alimentaires (29/11/2026) : déclaré par le stand
   const placeholderHue = (item.nom || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 360
   const max = Math.max(0, maxAdd)
@@ -57,12 +60,12 @@ export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty
 
   return createPortal(
     <div className={s.overlay} onClick={onClose}>
-      <div className={s.box} role="dialog" aria-modal="true" aria-label={item.nom} onClick={e => e.stopPropagation()}>
+      <div className={s.box} role="dialog" aria-modal="true" aria-label={nom} onClick={e => e.stopPropagation()}>
         <div className={s.hero}>
           {photoSrc ? (
             <>
               <div className={s.heroBlur} style={{ backgroundImage: `url(${photoSrc})` }} />
-              <img className={s.heroImg} src={photoSrc} alt={item.nom} />
+              <img className={s.heroImg} src={photoSrc} alt={nom} />
             </>
           ) : (
             <div className={s.heroPlaceholder}
@@ -76,14 +79,14 @@ export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty
 
         <div className={s.body}>
           <div className={s.titleRow}>
-            <h2 className={s.title}>{item.nom}</h2>
+            <h2 className={s.title}>{nom}{nomFr && <span className={s.nomFr} lang="fr">{nomFr}</span>}</h2>
             <span className={s.price}>{sousTitre ?? euros(item.prix)}</span>
           </div>
 
           {hasDescription && (
             <div className={s.block}>
               <div className={s.label}><Info size={11} aria-hidden="true" /> {t('Composition')}</div>
-              <div className={s.desc}>{item.description}</div>
+              <div className={s.desc}>{description}</div>
             </div>
           )}
 
