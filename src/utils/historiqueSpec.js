@@ -49,7 +49,7 @@ export function totauxCompte(txs = []) {
     else if (t.type === 'debit' || t.type === 'reservation') depense += m
     else if (t.type === 'annulation') depense -= m
     else if (t.type === 'remboursement') rembourse += m
-    else if (t.type === 'don') donne += m
+    else if (t.type === 'don' && !t.annulee) donne += m   // don rendu (annulé) : plus compté
   }
   return { recharge, depense: Math.max(0, depense), rembourse, donne }
 }

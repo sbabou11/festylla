@@ -18,7 +18,7 @@ import { db }        from './config'
 import { nowStr, uid, makeResaCode, fmt } from '../utils/helpers'
 import { toCents } from '../utils/money'
 import { lireNumeroTicket } from '../menu/organiser'
-import { arrondiDe, LIBELLE_ARRONDI, BENEFICIAIRE } from '../utils/dons'
+import { arrondiDe, LIBELLE_ARRONDI, BENEFICIAIRE, commandeToutRemboursee, LIBELLE_ARRONDI_RENDU } from '../utils/dons'
 
 const SEUIL_STOCK = 10
 
@@ -2644,11 +2644,14 @@ export const rembourserTicket = async ({ commandeId, ticketKey, numeroTicket, in
     if (s.empty) throw new Error('Compte du client introuvable.')
     specRef = s.docs[0].ref
   }
+  const donRefs = specId ? await refsArrondi(eventId, specId, first.data().numero) : []
   const now = new Date()
   const res = await runTransaction(db, async (txn) => {
     const cSnap = await txn.get(cmdRef)
     const cmd = cSnap.data()
     const specSnap = specRef ? await txn.get(specRef) : null
+    const donSnaps = []
+    for (const r of donRefs) donSnaps.push(await txn.get(r))
     if (cmd.source === 'benevole') throw new Error('Commande de bénévole : offerte sur ses droits, rien à rembourser.')
     if (cmd.source === 'artiste') throw new Error("Commande d'artiste : offerte sur ses avantages, rien à rembourser.")
     if (!cmd.paid) throw new Error("Cette commande n'a pas été payée : rien à rembourser.")
@@ -2664,7 +2667,7 @@ export const rembourserTicket = async ({ commandeId, ticketKey, numeroTicket, in
       items: lignes.map(l => ({ nom: l.nom, qty: l.qty, prixUnit: l.prixUnit, total: l.total })),
       date: nowStr(), timestamp: now.toISOString(), heure: now.toLocaleTimeString('fr-FR'), createdAt: serverTimestamp(),
     }
-    let paiement, soldeAfter
+    let paiement, soldeAfter, arrondiRendu = 0
     if (specSnap) {
       paiement = 'solde'
       const soldeBefore = specSnap.data().solde || 0
@@ -2675,6 +2678,13 @@ export const rembourserTicket = async ({ commandeId, ticketKey, numeroTicket, in
         label: `Remboursement ticket ${numeroTicket} — ${resume}${motif ? ` (${motif})` : ''}`,
         soldeBefore, soldeAfter,
       })
+      // Dernier ticket de la commande remboursé : l'arrondi solidaire revient aussi
+      const deja = Object.values(cmd.remboursements || {}).map(r => r?.montant)
+      if (commandeToutRemboursee(cmd.total, deja, montant)) {
+        const r = rendreArrondi(txn, eventId, donSnaps, { specRef, specId, specNom: specSnap.data().nom || cmd.specNom || '—', staff, numero: cmd.numero, soldeBefore: soldeAfter, now })
+        soldeAfter += r
+        arrondiRendu = r
+      }
     } else {
       paiement = cmd.moyen === 'cb' ? 'cb' : 'especes'
       txn.set(doc(collection(db, 'events', eventId, 'transactions')), {
@@ -2688,10 +2698,10 @@ export const rembourserTicket = async ({ commandeId, ticketKey, numeroTicket, in
         motif: motif || '', le: now.toISOString(),
       },
     })
-    return { montant, paiement, soldeAfter }
+    return { montant, paiement, soldeAfter, arrondiRendu }
   })
   await audit('REMBOURSEMENT_TICKET', { specId, montant: res.montant, staff,
-    label: `Remboursement ticket ${numeroTicket} (${res.paiement === 'solde' ? 'solde recrédité' : res.paiement === 'cb' ? 'carte SumUp' : 'espèces'})` })
+    label: `Remboursement ticket ${numeroTicket} (${res.paiement === 'solde' ? 'solde recrédité' : res.paiement === 'cb' ? 'carte SumUp' : 'espèces'})${res.arrondiRendu ? `, arrondi solidaire rendu ${fmt(res.arrondiRendu)}` : ''}` })
   return res
 }
 
@@ -3000,6 +3010,33 @@ export const markCommandeCollected = async (commandeId, staff, evId = null) => {
  * @param {string} reason     - Motif de l'annulation
  * @param {string|null} evId  - ID de l'événement
  */
+// Arrondi solidaire d'une commande (type 'don', arrondi: true), cherché avant la transaction
+const refsArrondi = async (eventId, specId, numero) => {
+  if (!specId || numero == null) return []
+  const q = await getDocs(query(collection(db, 'events', eventId, 'transactions'), where('commandeNumero', '==', numero), where('type', '==', 'don')))
+  return q.docs.filter(d => d.data().arrondi === true && d.data().specId === specId).map(d => d.ref)
+}
+// Rend l'arrondi (lu dans la transaction) : don marqué annulé + écriture inverse, comme l'annulation
+// d'une opération par l'admin. Renvoie le montant rendu (0 s'il n'y en a pas ou s'il est déjà rendu).
+const rendreArrondi = (txn, eventId, donSnaps, { specRef, specId, specNom, staff, numero, soldeBefore, now }) => {
+  let rendu = 0, solde = soldeBefore
+  for (const d of donSnaps) {
+    const t = d.exists() ? d.data() : null
+    if (!t || t.annulee || !(t.montant > 0)) continue
+    const contreRef = doc(collection(db, 'events', eventId, 'transactions'))
+    txn.set(contreRef, {
+      specId, specNom, type: 'credit_correction', label: LIBELLE_ARRONDI_RENDU, montant: t.montant,
+      staff: staff || '—', annuleTx: d.id, annulePar: staff || '—', motif: `Commande #${numero} remboursée`,
+      commandeNumero: numero, soldeBefore: solde, soldeAfter: solde + t.montant,
+      date: nowStr(), timestamp: now.toISOString(), heure: now.toLocaleTimeString('fr-FR'), createdAt: serverTimestamp(),
+    })
+    txn.update(d.ref, { annulee: true, annuleePar: staff || '—', annuleeLe: now.toISOString(), annuleeMotif: `Commande #${numero} remboursée`, annulationId: contreRef.id })
+    rendu += t.montant; solde += t.montant
+  }
+  if (rendu > 0) txn.update(specRef, { solde: increment(rendu) })
+  return rendu
+}
+
 export const cancelCommande = async (commandeId, staff, reason, evId = null) => {
   const eventId = evId || getEventId()
   if (!eventId) throw new Error('Aucun événement courant')
@@ -3017,9 +3054,12 @@ export const cancelCommande = async (commandeId, staff, reason, evId = null) => 
     )
     if (specSnap.empty) throw new Error('Spectateur introuvable pour remboursement')
     const specRef = specSnap.docs[0].ref
+    const donRefs = await refsArrondi(eventId, cmd.specId, cmd.numero)
     const now = new Date()
     await runTransaction(db, async (txn) => {
       const specDoc = await txn.get(specRef)
+      const donSnaps = []
+      for (const r of donRefs) donSnaps.push(await txn.get(r))
       const soldeBefore = specDoc.data().solde || 0
       const soldeAfter = soldeBefore + cmd.total
       txn.update(specRef, { solde: increment(cmd.total) })
@@ -3039,6 +3079,8 @@ export const cancelCommande = async (commandeId, staff, reason, evId = null) => 
         heure: now.toLocaleTimeString('fr-FR'),
         createdAt: serverTimestamp(),
       })
+      // Commande annulée en entier : l'arrondi solidaire revient aussi (décision du 29/11/2026)
+      rendreArrondi(txn, eventId, donSnaps, { specRef, specId: cmd.specId, specNom: cmd.specNom || '—', staff, numero: cmd.numero, soldeBefore: soldeAfter, now })
       txn.update(ref, {
         status: 'cancelled',
         cancelledAt: serverTimestamp(),

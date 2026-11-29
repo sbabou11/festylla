@@ -63,3 +63,16 @@ export const arrondiDe = (totalCentimes) => {
   return (100 - (t % 100)) % 100
 }
 export const LIBELLE_ARRONDI = `Arrondi solidaire · ${BENEFICIAIRE}`
+
+/**
+ * Arrondi rendu (décision de l'organisateur, 29/11/2026) : quand toute la commande est remboursée,
+ * l'arrondi solidaire revient aussi sur le solde. Remboursement partiel : le don reste.
+ * dejaRembourse : montants des tickets déjà remboursés de cette commande ; ceRemboursement : celui-ci.
+ */
+export const commandeToutRemboursee = (totalCommande, dejaRembourse = [], ceRemboursement = 0) => {
+  const total = Math.round(Number(totalCommande) || 0)
+  if (total <= 0) return false
+  const rendu = [...dejaRembourse, ceRemboursement].reduce((a, m) => a + Math.round(Number(m) || 0), 0)
+  return rendu >= total
+}
+export const LIBELLE_ARRONDI_RENDU = `Arrondi solidaire rendu · ${BENEFICIAIRE}`
