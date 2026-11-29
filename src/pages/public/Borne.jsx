@@ -47,6 +47,7 @@ import { useImpressionTickets } from '../../hooks/useImpression'
 import { BoutonImprimante, Progression } from './borne/BorneImprimante'
 import { apiFetch } from '../../firebase/session'
 import useAttente from '../../hooks/useAttente'
+import { LANGUE, tr } from '../../i18n/borne'
 import { standsAvecAttente } from './spectateur/AttenteStands'
 import { LIBELLE_NIVEAU } from '../../utils/attente'
 
@@ -168,6 +169,11 @@ export default function Borne() {
   // Filtres alimentaires (29/11/2026) : borne partagée, donc jamais enregistrés (RGPD art. 9) ;
   // effacés à l'accueil, à l'identification et à chaque fin de session
   const [filtres, setFiltres] = useState(FILTRES_VIDES)
+  // Langue (amélioration 6, 29/11/2026) : anglais seulement si l'admin le propose ; retour au
+  // français à la fin de chaque client
+  const [langue, setLangue] = useState('fr')
+  const [anglais, setAnglais] = useState(false)
+  LANGUE.code = anglais ? langue : 'fr'
   useEffect(() => {
     if (step === STEP.ACCUEIL || step === STEP.IDENTIFICATION) setFiltres(FILTRES_VIDES)
   }, [step])
@@ -250,7 +256,7 @@ export default function Borne() {
     if (!eventReady) return
     const ev = new URLSearchParams(window.location.search).get('ev')
     return onSnapshot(doc(db, 'events', ev, 'settings', 'global'),
-      snap => setScannerEnPanne(snap.data()?.scannerEnPanne === true), () => {})
+      snap => { setScannerEnPanne(snap.data()?.scannerEnPanne === true); setAnglais(snap.data()?.anglais === true) }, () => {})
   }, [eventReady])
 
   // preuve : { qr: jeton } ou { secours: 'KT-4821' }
@@ -485,6 +491,7 @@ export default function Borne() {
     setError('')
     setBracelet(null)
     setRetrait(null)
+    setLangue('fr')
     setStep(STEP.ACCUEIL)
   }, [])
 
@@ -502,7 +509,7 @@ export default function Borne() {
   // ─── Rendu selon l'étape ──────────────────────────────────────────────
   // Container plein écran avec couleurs marine/coral identité Maison Ylla
   return (
-    <div style={{
+    <div lang={LANGUE.code} style={{
       position: 'fixed', inset: 0,
       background: COLORS.bg,
       fontFamily: "Inter, system-ui, -apple-system, sans-serif",
@@ -517,7 +524,8 @@ export default function Borne() {
       ) : ecranSessionPerdue ? (
         <SessionPerdue/>
       ) : step === STEP.ACCUEIL ? (
-        <Accueil onStart={() => setStep(STEP.IDENTIFICATION)} onCode={() => setStep(STEP.CODE)} logoUrl={logoUrl} festival={festNom}/>
+        <Accueil onStart={() => setStep(STEP.IDENTIFICATION)} onCode={() => setStep(STEP.CODE)} logoUrl={logoUrl} festival={festNom}
+          anglais={anglais} langue={LANGUE.code} onLangue={setLangue}/>
       ) : step === STEP.CODE ? (
         <CodeScreen stands={carte.stands}
           onBenevoleCode={(code) => commanderBenevole({ code })}
@@ -667,7 +675,7 @@ function SessionPerdue() {
 // Le fond utilise la couleur de marque du festival (settings.brandColor),
 // avec un gradient vers une variante plus sombre pour la profondeur.
 // Le logo (settings.logoDataUrl) est affiché en haut s'il est défini.
-function Accueil({ onStart, onCode, logoUrl, festival = '' }) {
+function Accueil({ onStart, onCode, logoUrl, festival = '', anglais = false, langue = 'fr', onLangue }) {
   // Texte sur le fond brand — soit blanc soit noir selon luminance
   // Nouveau style (20/11/2026) : accueil clair, sur fond crème à halos
   const onBrand = COLORS.text
@@ -724,6 +732,21 @@ function Accueil({ onStart, onCode, logoUrl, festival = '' }) {
           <Maximize2 size={13}/> Mode borne
         </button>
       )}
+      {/* Choix de la langue (amélioration 6) : seulement si l'admin propose l'anglais */}
+      {anglais && (
+        <div role="group" aria-label="Langue / Language" style={{ position: 'absolute', top: 16, left: 16, display: 'flex', gap: 4, padding: 4, borderRadius: 14, background: 'rgba(255,255,255,0.8)', border: `0.5px solid ${onBrandFaint}`, zIndex: 10 }}>
+          {[['fr', 'Français'], ['en', 'English']].map(([code, nom]) => {
+            const choisir = (e) => { e.stopPropagation(); if (e.type === 'touchend') e.preventDefault(); onLangue?.(code) }
+            return (
+              <button key={code} lang={code} onClick={choisir} onTouchEnd={choisir} aria-pressed={langue === code}
+                style={{ minHeight: 48, padding: '0 18px', borderRadius: 11, border: 'none', fontSize: 17, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
+                  background: langue === code ? '#06222F' : 'transparent', color: langue === code ? '#fff' : '#06222F', WebkitTapHighlightColor: 'transparent' }}>
+                {nom}
+              </button>
+            )
+          })}
+        </div>
+      )}
       {/* Logo du festival si disponible, sinon texte de fallback */}
       {logoUrl ? (
         <img src={logoUrl} alt="Logo"
@@ -747,16 +770,16 @@ function Accueil({ onStart, onCode, logoUrl, festival = '' }) {
         fontFamily: "'Bricolage Grotesque', Inter, system-ui, sans-serif",
         color: onBrand,
       }}>
-        Commandez vous-même
+        {tr('Commandez vous-même')}
       </div>
       <div style={{
         fontSize: 'clamp(15px, 2vw, 19px)',
         color: onBrandSubtle, marginBottom: 48,
         maxWidth: 500, lineHeight: 1.5,
       }}>
-        Pas d'attente, paiement direct sur votre solde.
+        {tr("Pas d'attente, paiement direct sur votre solde.")}
         <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 10, fontWeight: 600 }}>
-          <ScanLine size={18} aria-hidden="true"/> Présentez votre QR ou votre bracelet devant le lecteur
+          <ScanLine size={18} aria-hidden="true"/> {tr('Présentez votre QR ou votre bracelet devant le lecteur')}
         </span>
       </div>
       <div style={{
@@ -766,7 +789,7 @@ function Accueil({ onStart, onCode, logoUrl, festival = '' }) {
         boxShadow: '0 12px 32px rgba(0,40,60,0.14)',
         animation: 'borne-pulse 2s ease-in-out infinite',
       }}>
-        Toucher pour commencer
+        {tr('Toucher pour commencer')}
       </div>
       {/* Code à 6 chiffres reçu à la billetterie : la commande est déjà payée */}
       <button
@@ -781,13 +804,14 @@ function Accueil({ onStart, onCode, logoUrl, festival = '' }) {
           display: 'inline-flex', alignItems: 'center', gap: 10,
           WebkitTapHighlightColor: 'transparent',
         }}>
-        <KeyRound size={22}/> J'ai un code
+        <KeyRound size={22}/> {tr("J'ai un code")}
       </button>
       <div style={{
         position: 'absolute', bottom: 20, left: 0, right: 0,
         textAlign: 'center', fontSize: 12, color: onBrandMuted,
       }}>
-        Touchez n'importe où sur l'écran
+        {tr("Touchez n'importe où sur l'écran")}
+        {anglais && langue === 'en' && <> · Back to French automatically after each customer</>}
       </div>
       <style>{`
         @keyframes borne-pulse {
@@ -812,7 +836,7 @@ function Identification({ onValidated, onCancel, loading, error, secours = false
     const t = setInterval(() => setNow(new Date()), 30_000)
     return () => clearInterval(t)
   }, [])
-  const timeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  const timeStr = now.toLocaleTimeString(LANGUE.code === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' })
 
   // Deux lettres puis quatre chiffres (ex. KT-4821)
   const addChar = (ch) => {
@@ -852,7 +876,7 @@ function Identification({ onValidated, onCancel, loading, error, secours = false
             display: 'inline-flex', alignItems: 'center', gap: 6,
             fontFamily: 'inherit',
           }}>
-          <ArrowLeft size={16}/> Annuler
+          <ArrowLeft size={16}/> {tr('Annuler')}
         </button>
         <div style={{ fontSize: 13, color: COLORS.muted }}>
           {timeStr}
@@ -869,12 +893,12 @@ function Identification({ onValidated, onCancel, loading, error, secours = false
           fontSize: 'clamp(18px, 3vh, 22px)',
           fontWeight: 600, color: COLORS.marine, marginBottom: 4,
         }}>
-          Identifiez-vous
+          {tr('Identifiez-vous')}
         </div>
         <div style={{ fontSize: 13, color: COLORS.muted }}>
           {secours
-            ? 'Présentez le QR de votre espace devant le lecteur, ou tapez le code affiché sous votre QR (ex : KT-4821)'
-            : 'Ouvrez votre espace YllaCash sur votre téléphone et présentez son QR devant le lecteur. Téléphone déchargé ? Présentez votre bracelet.'}
+            ? tr('Présentez le QR de votre espace devant le lecteur, ou tapez le code affiché sous votre QR (ex : KT-4821)')
+            : tr('Ouvrez votre espace YllaCash sur votre téléphone et présentez son QR devant le lecteur. Téléphone déchargé ? Présentez votre bracelet.')}
         </div>
       </div>
 
@@ -900,12 +924,12 @@ function Identification({ onValidated, onCancel, loading, error, secours = false
               width: 'clamp(120px, 22vh, 200px)', height: 'clamp(120px, 22vh, 200px)', margin: '0 auto 16px',
               border: `4px dashed ${COLORS.teal}`, borderRadius: 28, display: 'grid', placeItems: 'center',
               color: COLORS.teal, fontSize: 15, fontWeight: 700,
-            }}>QR de votre espace</div>
+            }}>{tr('QR de votre espace')}</div>
             <div style={{ fontSize: 15, color: COLORS.text, lineHeight: 1.5 }}>
-              Le QR de votre espace change toutes les 30 secondes : présentez celui affiché en ce moment.
+              {tr('Le QR de votre espace change toutes les 30 secondes : présentez celui affiché en ce moment.')}
             </div>
             <div style={{ fontSize: 13, color: COLORS.muted, marginTop: 10 }}>
-              Pas de compte ? Commandez à la billetterie, puis touchez « J'ai un code ».
+              {tr("Pas de compte ? Commandez à la billetterie, puis touchez « J'ai un code ».")}
             </div>
           </div>
         )}
@@ -920,7 +944,7 @@ function Identification({ onValidated, onCancel, loading, error, secours = false
           padding: '14px 18px', fontSize: 14, lineHeight: 1.4,
           textAlign: 'center', maxWidth: 600, margin: '0 auto',
         }}>
-          {error}
+          {tr(error)}
         </div>
       )}
 
@@ -935,7 +959,7 @@ function Identification({ onValidated, onCancel, loading, error, secours = false
           <RefreshCw size={20} style={{
             animation: 'borne-spin 1s linear infinite', marginRight: 10,
           }}/>
-          Vérification…
+          {tr('Vérification…')}
           <style>{`
             @keyframes borne-spin { to { transform: rotate(360deg); } }
           `}</style>
@@ -971,7 +995,7 @@ function RetraitBracelet({ retrait, onRetirer, onAutre, onCancel }) {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', padding: 'clamp(12px, 2vh, 24px)', background: COLORS.bg, overflow: 'hidden' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexShrink: 0 }}>
         <button onClick={onCancel} disabled={!!busy} style={{ background: 'transparent', border: 'none', color: COLORS.muted, fontSize: 14, padding: '8px 12px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: 'inherit' }}>
-          <ArrowLeft size={16}/> Terminer
+          <ArrowLeft size={16}/> {tr('Terminer')}
         </button>
         <div style={{ fontSize: 12, color: reste <= 10 ? COLORS.red : COLORS.muted, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <Clock size={13}/> {reste}s
@@ -979,26 +1003,26 @@ function RetraitBracelet({ retrait, onRetirer, onAutre, onCancel }) {
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', alignContent: 'start', justifyItems: 'center', gap: 14 }}>
         <div style={{ fontSize: 'clamp(24px, 4vh, 32px)', fontWeight: 800, color: COLORS.marine, textAlign: 'center' }}>
-          Bonjour{retrait.prenom ? ` ${retrait.prenom}` : ''}
+          {tr('Bonjour')}{retrait.prenom ? ` ${retrait.prenom}` : ''}
         </div>
         {retrait.commandes.map(c => (
           <div key={c.code} style={{ width: '100%', maxWidth: 620, background: '#fff', borderRadius: 20, border: `0.5px solid ${COLORS.border}`, padding: '18px 20px', display: 'grid', gap: 10 }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: COLORS.marine }}>Commande pour {retrait.prenom ? 'toi' : 'ce bracelet'}</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: COLORS.marine }}>{retrait.prenom ? tr('Commande pour toi') : tr('Commande pour ce bracelet')}</div>
             <div style={{ fontSize: 15, color: COLORS.muted }}>
-              {(c.items || []).map(i => `${i.qty > 1 ? `${i.qty} × ` : ''}${i.nom}`).join(' · ')} · environ {euros(c.total)}
+              {(c.items || []).map(i => `${i.qty > 1 ? `${i.qty} × ` : ''}${i.nom}`).join(' · ')} · {tr('environ')} {euros(c.total)}
             </div>
             <button onClick={() => imprimer(c.code)} disabled={!!busy}
               style={{ background: COLORS.teal, color: '#fff', border: 'none', borderRadius: 18, minHeight: 60, fontSize: 19, fontWeight: 800, cursor: busy ? 'wait' : 'pointer', fontFamily: 'inherit', opacity: busy && busy !== c.code ? 0.5 : 1 }}>
-              {busy === c.code ? 'Impression…' : 'Imprimer mes tickets'}
+              {busy === c.code ? tr('Impression…') : tr('Imprimer mes tickets')}
             </button>
           </div>
         ))}
-        {err && <div role="alert" style={{ maxWidth: 620, width: '100%', background: '#FBE1DF', color: '#8E211C', borderRadius: 14, padding: '12px 14px', fontSize: 15, fontWeight: 600 }}>{err}</div>}
+        {err && <div role="alert" style={{ maxWidth: 620, width: '100%', background: '#FBE1DF', color: '#8E211C', borderRadius: 14, padding: '12px 14px', fontSize: 15, fontWeight: 600 }}>{tr(err)}</div>}
         <div style={{ fontSize: 14, color: COLORS.muted, maxWidth: 620, textAlign: 'center', lineHeight: 1.5 }}>
-          Aucun code demandé : la commande a été passée par le titulaire du compte. Son solde est débité quand le ticket sort, au prix du jour. Présentez ensuite le ticket au stand.
+          {tr('Aucun code demandé : la commande a été passée par le titulaire du compte. Son solde est débité quand le ticket sort, au prix du jour. Présentez ensuite le ticket au stand.')}
         </div>
         <button onClick={onAutre} disabled={!!busy} style={{ background: 'transparent', color: COLORS.marine, border: `1px solid ${COLORS.border}`, borderRadius: 18, minHeight: 54, padding: '0 28px', fontSize: 16, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-          Commander autre chose
+          {tr('Commander autre chose')}
         </button>
       </div>
     </div>
@@ -1008,9 +1032,9 @@ function RetraitBracelet({ retrait, onRetirer, onAutre, onCancel }) {
 // Limites d'un bracelet de mineur ou plafonné (28/11/2026), sous le solde dans l'en-tête du menu
 function LimitesBracelet({ b }) {
   const parts = []
-  if (b.resteJour != null) parts.push(`Reste ${(b.resteJour / 100).toFixed(2)} € aujourd'hui`)
-  if (b.achatMax != null) parts.push(`${(b.achatMax / 100).toFixed(0)} € au plus par achat`)
-  if (b.mineur) parts.push("pas d'alcool")
+  if (b.resteJour != null) parts.push(tr("Reste {m} € aujourd'hui", { m: (b.resteJour / 100).toFixed(2) }))
+  if (b.achatMax != null) parts.push(tr('{m} € au plus par achat', { m: (b.achatMax / 100).toFixed(0) }))
+  if (b.mineur) parts.push(tr("pas d'alcool"))
   if (!parts.length) return null
   return (
     <div style={{ marginTop: 4, fontSize: 12, fontWeight: 700, color: '#006666', background: '#D9F1F0', borderRadius: 10, padding: '3px 8px', display: 'inline-block' }}>
@@ -1061,7 +1085,7 @@ function BraceletCode({ lu, loading, onCode, onCancel }) {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', padding: 'clamp(12px, 2vh, 24px)', background: COLORS.bg, overflow: 'hidden', position: 'relative' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'clamp(8px, 1.5vh, 16px)', flexShrink: 0 }}>
         <button onClick={onCancel} style={{ background: 'transparent', border: 'none', color: COLORS.muted, fontSize: 14, padding: '8px 12px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: 'inherit' }}>
-          <ArrowLeft size={16}/> {fini ? 'Terminer' : 'Annuler'}
+          <ArrowLeft size={16}/> {fini ? tr('Terminer') : tr('Annuler')}
         </button>
         <div style={{ fontSize: 12, color: reste <= 10 ? COLORS.red : COLORS.muted, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <Clock size={13}/> {reste}s
@@ -1076,23 +1100,23 @@ function BraceletCode({ lu, loading, onCode, onCancel }) {
               {lu.etat === 'bloque' ? <Lock size={34} aria-hidden="true"/> : <Watch size={34} aria-hidden="true"/>}
             </div>
             <div style={{ fontSize: 'clamp(22px, 4vh, 28px)', fontWeight: 700, color: COLORS.marine }}>
-              {lu.etat === 'bloque' ? 'Bracelet bloqué' : 'Bracelet pas encore relié'}
+              {lu.etat === 'bloque' ? tr('Bracelet bloqué') : tr('Bracelet pas encore relié')}
             </div>
             <div style={{ fontSize: 16, color: COLORS.muted, lineHeight: 1.5 }}>
-              {lu.err}{lu.etat === 'bloque' && <><br/>Passez à la billetterie avec une pièce d'identité.</>}
+              {tr(lu.err)}{lu.etat === 'bloque' && <><br/>{tr("Passez à la billetterie avec une pièce d'identité.")}</>}
             </div>
             <button onClick={onCancel} style={{ background: COLORS.coral, color: '#fff', border: 'none', borderRadius: 20, padding: '18px 40px', fontSize: 19, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
-              Terminer
+              {tr('Terminer')}
             </button>
           </div>
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <div style={{ fontSize: 'clamp(20px, 3.4vh, 26px)', fontWeight: 700, color: COLORS.marine, marginBottom: 4, textAlign: 'center' }}>
-            {lu.prenom ? `Bracelet de ${lu.prenom}` : 'Votre code de bracelet'}
+            {lu.prenom ? tr('Bracelet de {prenom}', { prenom: lu.prenom }) : tr('Votre code de bracelet')}
           </div>
           <div style={{ fontSize: 14, color: COLORS.muted, marginBottom: 18, textAlign: 'center', maxWidth: 560 }}>
-            Bracelet n° {numero}. Tapez votre code à 4 chiffres, celui choisi dans votre espace ou au guichet.
+            {tr('Bracelet n° {numero}. Tapez votre code à 4 chiffres, celui choisi dans votre espace ou au guichet.', { numero })}
           </div>
           <div style={{ display: 'flex', gap: 'clamp(6px, 1.2vw, 12px)', marginBottom: 18 }} aria-label={`${digits.length} chiffre${digits.length > 1 ? 's' : ''} saisi${digits.length > 1 ? 's' : ''} sur 4`}>
             {Array.from({ length: 4 }, (_, i) => (
@@ -1107,14 +1131,14 @@ function BraceletCode({ lu, loading, onCode, onCancel }) {
           {lu.err && (
             <div role="alert" style={{ background: '#FBE1DF', color: '#8E211C', border: '0.5px solid #E9A19C', borderRadius: 14,
               padding: '12px 16px', fontSize: 15, marginBottom: 14, textAlign: 'center', maxWidth: 520 }}>
-              {lu.err}
+              {tr(lu.err)}
             </div>
           )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'clamp(6px, 1.2vh, 10px)', width: '100%', maxWidth: 420 }}>
             {['1','2','3','4','5','6','7','8','9'].map(d => (
               <button key={d} style={keyStyle} disabled={loading || lu.etat === 'verif'} onClick={() => add(d)}>{d}</button>
             ))}
-            <button style={{ ...keyStyle, background: '#E4DDD2', color: '#06222F' }} disabled={loading || !digits} onClick={del} aria-label="Effacer">
+            <button style={{ ...keyStyle, background: '#E4DDD2', color: '#06222F' }} disabled={loading || !digits} onClick={del} aria-label={tr('Effacer')}>
               <Delete size={24}/>
             </button>
             <button style={keyStyle} disabled={loading || lu.etat === 'verif'} onClick={() => add('0')}>0</button>
@@ -1215,7 +1239,7 @@ function CodeScreen({ onCancel, onTimeout, onConfirmed, stands = [], onBenevoleC
         <button onClick={onCancel} disabled={busy}
           style={{ background: 'transparent', border: 'none', color: COLORS.muted, fontSize: 14, padding: '8px 12px',
             cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: 'inherit' }}>
-          <ArrowLeft size={16}/> Annuler
+          <ArrowLeft size={16}/> {tr('Annuler')}
         </button>
         <div style={{ fontSize: 12, color: secondsLeft <= 15 ? COLORS.red : COLORS.muted, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <Clock size={13}/> {secondsLeft}s
@@ -1224,14 +1248,14 @@ function CodeScreen({ onCancel, onTimeout, onConfirmed, stands = [], onBenevoleC
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <div style={{ fontSize: 'clamp(20px, 3.4vh, 26px)', fontWeight: 700, color: COLORS.marine, marginBottom: 4, textAlign: 'center' }}>
-          {found ? 'Votre commande' : 'Entrez votre code'}
+          {found ? tr('Votre commande') : tr('Entrez votre code')}
         </div>
         <div style={{ fontSize: 14, color: COLORS.muted, marginBottom: 18, textAlign: 'center' }}>
-          {found ? (codeArtiste ? 'Commande artiste : vos avantages seront décomptés à l\'impression, un ticket par stand.' : codeBenev ? 'Commande bénévole : vos droits du jour seront décomptés à l\'impression.' : enLigne ? 'Commandée en ligne. Votre solde sera débité quand vous toucherez « Payer et imprimer ».' : 'Déjà payée à la billetterie. Vérifiez puis touchez « Mes tickets ».') : 'Les 6 chiffres reçus à la billetterie ou dans votre espace'}
+          {found ? (codeArtiste ? tr("Commande artiste : vos avantages seront décomptés à l'impression, un ticket par stand.") : codeBenev ? tr("Commande bénévole : vos droits du jour seront décomptés à l'impression.") : enLigne ? tr('Commandée en ligne. Votre solde sera débité quand vous toucherez « Payer et imprimer ».') : tr('Déjà payée à la billetterie. Vérifiez puis touchez « Mes tickets ».')) : tr('Les 6 chiffres reçus à la billetterie ou dans votre espace')}
         </div>
 
         {/* Six cases */}
-        <div style={{ display: 'flex', gap: 'clamp(6px, 1.2vw, 12px)', marginBottom: 18 }} aria-label={`Code saisi : ${digits.split('').join(' ')}`}>
+        <div style={{ display: 'flex', gap: 'clamp(6px, 1.2vw, 12px)', marginBottom: 18 }} aria-label={`${tr('Code saisi :')} ${digits.split('').join(' ')}`}>
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} style={{
               width: 'clamp(44px, 7vw, 64px)', height: 'clamp(56px, 9vh, 76px)', borderRadius: 20,
@@ -1246,7 +1270,7 @@ function CodeScreen({ onCancel, onTimeout, onConfirmed, stands = [], onBenevoleC
         {error && (
           <div role="alert" style={{ background: '#FBE1DF', color: '#8E211C', border: '0.5px solid #E9A19C', borderRadius: 14,
             padding: '12px 16px', fontSize: 15, marginBottom: 14, textAlign: 'center', maxWidth: 480 }}>
-            {error}
+            {tr(error)}
           </div>
         )}
 
@@ -1262,7 +1286,7 @@ function CodeScreen({ onCancel, onTimeout, onConfirmed, stands = [], onBenevoleC
               ))}
               <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 10, marginTop: 4,
                 borderTop: `0.5px solid ${COLORS.border}`, fontSize: 17, fontWeight: 800, color: COLORS.marine }}>
-                <span>{codeBenev ? 'Droits bénévole' : enLigne ? 'À débiter de votre solde' : 'Total payé'}</span>
+                <span>{codeBenev ? tr('Droits bénévole') : enLigne ? tr('À débiter de votre solde') : tr('Total payé')}</span>
                 {!codeBenev && <span>{((found.total || 0) / 100).toFixed(2)} €</span>}
               </div>
             </div>
@@ -1270,11 +1294,11 @@ function CodeScreen({ onCancel, onTimeout, onConfirmed, stands = [], onBenevoleC
               style={{ background: busy ? COLORS.border : COLORS.coral, color: '#fff', border: 'none', borderRadius: 20,
                 padding: '20px', fontSize: 20, fontWeight: 800, cursor: busy ? 'not-allowed' : 'pointer', fontFamily: 'inherit',
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-              {busy ? <><RefreshCw size={18} style={{ animation: 'borne-spin 1s linear infinite' }}/> Validation…</> : (codeBenev ? 'Imprimer mon ticket →' : enLigne ? 'Payer et imprimer mes tickets →' : 'Mes tickets →')}
+              {busy ? <><RefreshCw size={18} style={{ animation: 'borne-spin 1s linear infinite' }}/> {tr('Validation…')}</> : (codeBenev ? tr('Imprimer mon ticket →') : enLigne ? tr('Payer et imprimer mes tickets →') : tr('Mes tickets →'))}
             </button>
             <button onClick={() => { setFound(null); setDigits(''); setError('') }} disabled={busy}
               style={{ background: 'transparent', border: 'none', color: COLORS.muted, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}>
-              Ce n'est pas ma commande
+              {tr("Ce n'est pas ma commande")}
             </button>
           </div>
         ) : (
@@ -1282,7 +1306,7 @@ function CodeScreen({ onCancel, onTimeout, onConfirmed, stands = [], onBenevoleC
             {['1','2','3','4','5','6','7','8','9'].map(d => (
               <button key={d} style={keyStyle} disabled={busy} onClick={() => add(d)}>{d}</button>
             ))}
-            <button style={{ ...keyStyle, background: '#E4DDD2', color: '#06222F' }} disabled={busy || !digits} onClick={del} aria-label="Effacer">
+            <button style={{ ...keyStyle, background: '#E4DDD2', color: '#06222F' }} disabled={busy || !digits} onClick={del} aria-label={tr('Effacer')}>
               <Delete size={24}/>
             </button>
             <button style={keyStyle} disabled={busy} onClick={() => add('0')}>0</button>
@@ -1413,7 +1437,7 @@ function ManualKeypad({ value, onAdd, onRemove, onSubmit, loading }) {
             opacity: (loading || value.length === 0) ? 0.4 : 1,
             WebkitTapHighlightColor: 'transparent',
           }}>
-          ← Effacer
+          ← {tr('Effacer')}
         </button>
         <button onClick={onSubmit} disabled={loading || value.length < 3}
           className="borne-action"
@@ -1428,7 +1452,7 @@ function ManualKeypad({ value, onAdd, onRemove, onSubmit, loading }) {
             fontFamily: 'inherit',
             WebkitTapHighlightColor: 'transparent',
           }}>
-          Valider →
+          {tr('Valider →')}
         </button>
       </div>
     </div>
@@ -1558,7 +1582,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
   const masques = cat ? cat.items.length - itemsVus.length : 0
   const toutAfficher = () => setFiltres(FILTRES_VIDES)
   const boutonFiltres = (
-    <button onClick={() => setFiltresOuvert(true)} aria-label={nbF ? `Filtres, ${nbF} actif${nbF > 1 ? 's' : ''}` : 'Filtres'}
+    <button onClick={() => setFiltresOuvert(true)} aria-label={nbF ? tr('Filtres, {n} actifs', { n: nbF }) : tr('Filtres')}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 10, flexShrink: 0,
         minHeight: 56, padding: '0 22px', borderRadius: 20,
@@ -1566,7 +1590,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
         background: nbF ? COLORS.teal : COLORS.bg, color: nbF ? '#fff' : COLORS.marine,
         fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit',
       }}>
-      <SlidersHorizontal size={22}/> Filtres
+      <SlidersHorizontal size={22}/> {tr('Filtres')}
       {nbF > 0 && <span style={{ background: '#fff', color: COLORS.teal, borderRadius: 12, minWidth: 28, height: 28, display: 'inline-grid', placeItems: 'center', fontSize: 15 }}>{nbF}</span>}
     </button>
   )
@@ -1640,16 +1664,16 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
       }}>
         <div>
           <div style={{ fontSize: 10, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Bonjour
+            {tr('Bonjour')}
           </div>
           <div style={{ fontSize: 16, fontWeight: 600, color: COLORS.marine }}>
             {benev ? benev.nom : (spec?._bracelet?.prenom || spec?.nom || '—')}
-            {benev && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, background: '#FDE4D4', color: '#B8470F', borderRadius: 10, padding: '2px 8px' }}>{benev.kind === 'artiste' ? 'Artiste' : 'Bénévole'}</span>}
+            {benev && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, background: '#FDE4D4', color: '#B8470F', borderRadius: 10, padding: '2px 8px' }}>{benev.kind === 'artiste' ? tr('Artiste') : tr('Bénévole')}</span>}
           </div>
         </div>
         {benev ? (
           <div style={{ display: 'flex', gap: 8, paddingLeft: 20, flexWrap: 'wrap' }}>
-            {[['repas', 'Repas', '#E0F4F4', '#006666'], ['boisson', 'Boissons', '#FAEED4', '#6B4500'], ['eau', 'Eau', '#D7EFE9', '#04504A']].map(([t, l, bg, fg]) => (
+            {[['repas', tr('Repas'), '#E0F4F4', '#006666'], ['boisson', tr('Boissons'), '#FAEED4', '#6B4500'], ['eau', tr('Eau'), '#D7EFE9', '#04504A']].map(([t, l, bg, fg]) => (
               <span key={t} style={{ background: bg, color: fg, borderRadius: 12, padding: '6px 10px', fontSize: 13, fontWeight: 700 }}>
                 {l} {Math.max(0, libres(t))}
               </span>
@@ -1658,7 +1682,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
         ) : (
         <div style={{ textAlign: 'left', paddingLeft: 20 }}>
           <div style={{ fontSize: 10, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Solde
+            {tr('Solde')}
           </div>
           <div style={{ fontSize: 22, fontWeight: 700, color: COLORS.green }}>
             {((spec?.solde || 0) / 100).toFixed(2)} €
@@ -1675,7 +1699,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
           fontSize: 12, color: COLORS.muted,
         }}>
           <Clock size={13}/>
-          <span>Déco auto dans</span>
+          <span>{tr('Déco auto dans')}</span>
           <span style={{
             fontWeight: 700,
             color: secondsLeft <= 15 ? COLORS.red : COLORS.marine,
@@ -1691,7 +1715,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
             fontFamily: 'inherit',
             display: 'inline-flex', alignItems: 'center', gap: 6,
           }}>
-          <X size={14}/> Terminer
+          <X size={14}/> {tr('Terminer')}
         </button>
       </div>
 
@@ -1727,7 +1751,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
       {/* ─── Colonne catégories + grille des articles ─────────────────── */}
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: rayon && rayon.cats.length > 1 && rayon.cats.length <= 3 ? '176px minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
         {rayon && rayon.cats.length > 1 && rayon.cats.length <= 3 && (
-          <nav aria-label="Catégories" style={{
+          <nav aria-label={tr('Catégories')} style={{
             overflowY: 'auto', background: '#fff',
             borderRight: `0.5px solid ${COLORS.border}`,
             padding: '10px 8px', display: 'grid', alignContent: 'start', gap: 6,
@@ -1764,7 +1788,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
           {/* Au-delà de 3 catégories : liste déroulante (règle du 28/11/2026) */}
           {rayon && rayon.cats.length > 3 && (
             <label style={{ display: 'grid', gap: 6, marginBottom: 14, maxWidth: 420 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Catégorie</span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{tr('Catégorie')}</span>
               <select value={cat?.key ?? ''} onChange={e => setActiveCat(e.target.value)}
                 style={{ height: 54, borderRadius: 16, border: `1.5px solid ${COLORS.border}`, background: '#fff', color: COLORS.marine, padding: '0 16px', fontSize: 18, fontWeight: 700, fontFamily: 'inherit' }}>
                 {rayon.cats.map(c => <option key={c.key} value={c.key}>{c.nom}</option>)}
@@ -1773,7 +1797,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
           )}
           {!cat ? (
             <div style={{ textAlign: 'center', padding: 60, color: COLORS.muted }}>
-              {menu.length === 0 ? 'Chargement du menu…' : 'Aucun article disponible pour le moment.'}
+              {menu.length === 0 ? tr('Chargement du menu…') : tr('Aucun article disponible pour le moment.')}
             </div>
           ) : (
             <>
@@ -1782,30 +1806,30 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
                 {standsAvecAttente(cat.items, carte?.stands || [], attente).map(({ st, a }) => (
                   <span key={st.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff', border: `0.5px solid ${COLORS.border}`, borderRadius: 14, padding: '8px 14px', fontSize: 15, color: COLORS.marine, whiteSpace: 'nowrap' }}>
                     <Clock size={16} aria-hidden="true"/> {st.nom || `Stand ${st.numero}`} :{' '}
-                    <b style={{ color: a.mediane != null ? COLORS.teal : a.niveau === 'calme' ? COLORS.teal : '#B8470F' }}>{a.mediane != null ? `≈ ${a.mediane} min` : LIBELLE_NIVEAU[a.niveau]}</b>
+                    <b style={{ color: a.mediane != null ? COLORS.teal : a.niveau === 'calme' ? COLORS.teal : '#B8470F' }}>{a.mediane != null ? `≈ ${a.mediane} min` : tr(LIBELLE_NIVEAU[a.niveau])}</b>
                   </span>
                 ))}
                 {!showRayons && boutonFiltres}
               </div>
               {standsAvecAttente(cat.items, carte?.stands || [], attente).length > 0 && (
-                <div style={{ fontSize: 14, color: COLORS.muted, margin: '-4px 0 12px' }}>Temps indicatif, mesuré au stand.</div>
+                <div style={{ fontSize: 14, color: COLORS.muted, margin: '-4px 0 12px' }}>{tr('Temps indicatif, mesuré au stand.')}</div>
               )}
               {nbF > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 14 }}>
                   {filtres.regimes.map(c => (
-                    <button key={c} onClick={() => setFiltres(f => ({ ...f, regimes: f.regimes.filter(x => x !== c) }))} aria-label={`Retirer le filtre ${REGIMES.find(r => r.code === c)?.label}`} style={chipFiltreStyle}>
-                      {REGIMES.find(r => r.code === c)?.label} <X size={16}/>
+                    <button key={c} onClick={() => setFiltres(f => ({ ...f, regimes: f.regimes.filter(x => x !== c) }))} aria-label={`${tr('Retirer le filtre')} ${regimeLabel(c)}`} style={chipFiltreStyle}>
+                      {regimeLabel(c)} <X size={16}/>
                     </button>
                   ))}
                   {filtres.sans.map(c => (
-                    <button key={c} onClick={() => setFiltres(f => ({ ...f, sans: f.sans.filter(x => x !== c) }))} aria-label={`Retirer le filtre sans ${labelAllergene(c)}`} style={chipFiltreStyle}>
-                      Sans {labelAllergene(c).toLowerCase()} <X size={16}/>
+                    <button key={c} onClick={() => setFiltres(f => ({ ...f, sans: f.sans.filter(x => x !== c) }))} aria-label={`${tr('Retirer le filtre')} ${sansAllergene(c)}`} style={chipFiltreStyle}>
+                      {sansAllergene(c)} <X size={16}/>
                     </button>
                   ))}
                   {masques > 0 && (
                     <span style={{ fontSize: 15, color: COLORS.muted, marginLeft: 6 }}>
-                      {masques} article{masques > 1 ? 's' : ''} masqué{masques > 1 ? 's' : ''} par vos filtres ·{' '}
-                      <button onClick={toutAfficher} style={{ border: 'none', background: 'none', color: COLORS.teal, fontSize: 15, fontWeight: 800, textDecoration: 'underline', padding: 0, cursor: 'pointer', fontFamily: 'inherit' }}>Tout afficher</button>
+                      {tr(masques > 1 ? '{n} articles masqués par vos filtres' : '{n} article masqué par vos filtres', { n: masques })} ·{' '}
+                      <button onClick={toutAfficher} style={{ border: 'none', background: 'none', color: COLORS.teal, fontSize: 15, fontWeight: 800, textDecoration: 'underline', padding: 0, cursor: 'pointer', fontFamily: 'inherit' }}>{tr('Tout afficher')}</button>
                     </span>
                   )}
                 </div>
@@ -1828,8 +1852,8 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
               </div>
               {itemsVus.length === 0 && nbF > 0 && (
                 <div style={{ textAlign: 'center', padding: '50px 20px', color: COLORS.muted, fontSize: 18, background: '#fff', borderRadius: 20, border: `0.5px solid ${COLORS.border}` }}>
-                  Aucun article de cette catégorie ne correspond à vos filtres.
-                  <div><button onClick={toutAfficher} style={{ marginTop: 16, border: 'none', borderRadius: 14, background: COLORS.teal, color: '#fff', padding: '12px 22px', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Tout afficher</button></div>
+                  {tr('Aucun article de cette catégorie ne correspond à vos filtres.')}
+                  <div><button onClick={toutAfficher} style={{ marginTop: 16, border: 'none', borderRadius: 14, background: COLORS.teal, color: '#fff', padding: '12px 22px', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{tr('Tout afficher')}</button></div>
                 </div>
               )}
               {nbF > 0 && <MentionFiltres style={{ marginTop: 14 }}/>}
@@ -1842,26 +1866,26 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
              (version compacte validée le 28/11/2026 ; rien n'est ajouté tout seul) ─────────── */}
       {avecEtapes && (sugEtape != null && etapes[sugEtape] ? (
         <div role="status" style={{ background: COLORS.marine, color: '#fff', padding: '12px 24px 0', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <b style={{ flex: 1, fontSize: 17, background: '#22343F', borderRadius: 14, padding: '12px 16px' }}>✓ Ajouté. {etapes[sugEtape].nom ? `Et avec ça, côté ${etapes[sugEtape].nom.toLowerCase()} ?` : 'Autre chose avec ça ?'}</b>
+          <b style={{ flex: 1, fontSize: 17, background: '#22343F', borderRadius: 14, padding: '12px 16px' }}>✓ {tr('Ajouté.')} {etapes[sugEtape].nom ? tr('Et avec ça, côté {etape} ?', { etape: etapes[sugEtape].nom.toLowerCase() }) : tr('Autre chose avec ça ?')}</b>
           <button onClick={() => allerEtape(sugEtape, true)} style={{ border: 'none', borderRadius: 14, background: '#2CC4C0', color: '#03263A', padding: '12px 20px', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
-            Voir {etapes[sugEtape].nom ? `les ${etapes[sugEtape].nom.toLowerCase()}` : 'la suite'}
+            {etapes[sugEtape].nom ? tr('Voir les {etape}', { etape: etapes[sugEtape].nom.toLowerCase() }) : tr('Voir la suite')}
           </button>
           <button onClick={() => { setRefusEtapes(r => ({ ...r, [sugEtape]: true })); setSugEtape(null) }} style={{ border: 'none', borderRadius: 14, background: 'rgba(255,255,255,.14)', color: '#fff', padding: '12px 18px', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
-            Pas intéressé
+            {tr('Pas intéressé')}
           </button>
         </div>
       ) : (
         <div style={{ background: COLORS.marine, color: '#fff', padding: '12px 24px 0', display: 'flex', alignItems: 'center', gap: 14 }}>
-          <b style={{ fontSize: 16, whiteSpace: 'nowrap' }}>{etapes[etapeIdx]?.nom || 'Autres'}</b>
-          <span role="group" aria-label="Étapes" style={{ flex: 1, display: 'flex', gap: 6 }}>
+          <b style={{ fontSize: 16, whiteSpace: 'nowrap' }}>{etapes[etapeIdx]?.nom || tr('Autres')}</b>
+          <span role="group" aria-label={tr('Étapes')} style={{ flex: 1, display: 'flex', gap: 6 }}>
             {etapes.map((r, i) => {
               const fait = i !== etapeIdx && (r.cats || []).some(c => (c.items || []).some(m => (cart[m.id] || 0) > 0))
-              return <button key={r.id || 'autres'} onClick={() => allerEtape(i)} aria-label={`Étape ${r.nom || 'Autres'}`} aria-current={i === etapeIdx ? 'step' : undefined}
+              return <button key={r.id || 'autres'} onClick={() => allerEtape(i)} aria-label={`${tr('Étape')} ${r.nom || tr('Autres')}`} aria-current={i === etapeIdx ? 'step' : undefined}
                 style={{ flex: 1, height: 8, padding: 0, border: 'none', borderRadius: 4, cursor: 'pointer', background: i === etapeIdx ? '#2CC4C0' : fait ? '#7FC9C1' : 'rgba(255,255,255,.2)' }} />
             })}
           </span>
           <button onClick={() => allerEtape((etapeIdx + 1) % etapes.length)} style={{ border: '1.5px solid rgba(255,255,255,.35)', background: 'transparent', color: '#fff', borderRadius: 14, padding: '10px 16px', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
-            {etapes[(etapeIdx + 1) % etapes.length]?.nom || 'Autres'} →
+            {etapes[(etapeIdx + 1) % etapes.length]?.nom || tr('Autres')} →
           </button>
         </div>
       ))}
@@ -1877,14 +1901,14 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
             <ShoppingCart size={20}/>
             <div>
               <div style={{ fontSize: 14, opacity: 0.7 }}>
-                {cartCount} article{cartCount > 1 ? 's' : ''}
+                {tr(cartCount > 1 ? '{n} articles' : '{n} article', { n: cartCount })}
               </div>
               <div style={{ fontSize: 20, fontWeight: 700 }}>
                 {(cartTotal / 100).toFixed(2)} €
               </div>
             </div>
           </div>
-          {benevErr && <span style={{ flex: 1, fontSize: 13, color: '#FCE2E2' }}>{benevErr}</span>}
+          {benevErr && <span style={{ flex: 1, fontSize: 13, color: '#FCE2E2' }}>{tr(benevErr)}</span>}
           <button onClick={benev
               ? () => onBenevoleCommande(Object.entries(cart).map(([id, qty]) => ({ id, qty })))
               : onGoToCart}
@@ -1895,7 +1919,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
               padding: '14px 28px', fontSize: 16, fontWeight: 700,
               cursor: benevBusy ? 'wait' : cartCount === 0 ? 'not-allowed' : 'pointer', fontFamily: 'inherit', opacity: benevBusy ? .7 : cartCount === 0 ? .45 : 1,
             }}>
-            {benev ? (benevBusy ? 'Impression…' : 'Imprimer mon ticket →') : 'Ma commande →'}
+            {benev ? (benevBusy ? tr('Impression…') : tr('Imprimer mon ticket →')) : tr('Ma commande →')}
           </button>
         </div>
       )}
@@ -1919,6 +1943,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
           qty={cart[selectedItem.id] || 0}
           onAdd={() => ajouter(selectedItem.id)}
           onClose={() => setSelectedItem(null)}
+          langue={LANGUE.code}
         />
       )}
     </div>
@@ -1926,6 +1951,9 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
 }
 
 // ─── Petits composants Menu ─────────────────────────────────────────────
+const regimeLabel = (code) => { const r = REGIMES.find(x => x.code === code); return r ? (LANGUE.code === 'en' ? r.labelEn : r.label) : code }
+const regimeCourt = (code) => { const r = REGIMES.find(x => x.code === code); return r ? (LANGUE.code === 'en' ? r.courtEn : r.court) : code }
+const sansAllergene = (code) => LANGUE.code === 'en' ? `No ${labelAllergene(code, 'en').toLowerCase()}` : `Sans ${labelAllergene(code).toLowerCase()}`
 const chipFiltreStyle = {
   display: 'inline-flex', alignItems: 'center', gap: 8, height: 40, padding: '0 14px',
   borderRadius: 14, border: 'none', background: '#E0F4F4', color: '#004D4D',
@@ -1936,7 +1964,7 @@ const labelFiltreStyle = { fontSize: 12, fontWeight: 700, color: COLORS.muted, t
 function MentionFiltres({ style }) {
   return (
     <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: '#FAEED4', color: '#6B4500', borderRadius: 14, padding: '12px 16px', fontSize: 15, fontWeight: 600, ...style }}>
-      <Info size={20} style={{ flexShrink: 0 }}/> {MENTION_INDICATIVE}
+      <Info size={20} style={{ flexShrink: 0 }}/> {tr(MENTION_INDICATIVE)}
     </div>
   )
 }
@@ -1948,13 +1976,13 @@ function FiltresBorne({ filtres, articles, onClose, onApply }) {
   const togR = (c) => setD(f => ({ ...f, regimes: f.regimes.includes(c) ? f.regimes.filter(x => x !== c) : [...f.regimes, c] }))
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(3,38,58,.55)', display: 'grid', placeItems: 'center', padding: 24 }}>
-      <div role="dialog" aria-modal="true" aria-label="Filtres" onClick={e => e.stopPropagation()}
+      <div role="dialog" aria-modal="true" aria-label={tr('Filtres')} onClick={e => e.stopPropagation()}
         style={{ width: 'min(760px, 100%)', maxHeight: '100%', overflowY: 'auto', background: '#fff', borderRadius: 24, padding: '28px 32px', color: COLORS.marine }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'Bricolage Grotesque', Inter, sans-serif" }}>Filtres</div>
-          <button onClick={onClose} aria-label="Fermer" style={{ width: 52, height: 52, borderRadius: 16, border: `0.5px solid ${COLORS.border}`, background: COLORS.bg, color: COLORS.marine, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><X size={22}/></button>
+          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'Bricolage Grotesque', Inter, sans-serif" }}>{tr('Filtres')}</div>
+          <button onClick={onClose} aria-label={tr('Fermer')} style={{ width: 52, height: 52, borderRadius: 16, border: `0.5px solid ${COLORS.border}`, background: COLORS.bg, color: COLORS.marine, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><X size={22}/></button>
         </div>
-        <div style={labelFiltreStyle}>Régime</div>
+        <div style={labelFiltreStyle}>{tr('Régime')}</div>
         <div style={{ display: 'flex', gap: 12, marginBottom: 24, flexWrap: 'wrap' }}>
           {REGIMES.map(r => {
             const on = d.regimes.includes(r.code)
@@ -1962,32 +1990,32 @@ function FiltresBorne({ filtres, articles, onClose, onApply }) {
             return (
               <button key={r.code} onClick={() => togR(r.code)} aria-pressed={on}
                 style={{ flex: '1 1 180px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 56, borderRadius: 20, border: on ? 'none' : `1.5px solid ${COLORS.border}`, background: on ? COLORS.marine : COLORS.bg, color: on ? '#fff' : COLORS.marine, fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
-                <Icon size={22}/> {r.label}
+                <Icon size={22}/> {regimeLabel(r.code)}
               </button>
             )
           })}
         </div>
-        <div style={labelFiltreStyle}>Sans ces allergènes</div>
-        <select value="" aria-label="Ajouter un allergène à éviter" onChange={e => { const v = e.target.value; if (v) setD(f => ({ ...f, sans: [...f.sans, v] })) }}
+        <div style={labelFiltreStyle}>{tr('Sans ces allergènes')}</div>
+        <select value="" aria-label={tr('Ajouter un allergène à éviter')} onChange={e => { const v = e.target.value; if (v) setD(f => ({ ...f, sans: [...f.sans, v] })) }}
           style={{ width: '100%', height: 54, borderRadius: 16, border: `1.5px solid ${COLORS.border}`, background: '#fff', color: COLORS.marine, padding: '0 16px', fontSize: 18, fontWeight: 700, fontFamily: 'inherit' }}>
-          <option value="">Ajouter un allergène à éviter…</option>
-          {ALLERGENES_UE.filter(a => !d.sans.includes(a.code)).map(a => <option key={a.code} value={a.code}>{a.label}</option>)}
+          <option value="">{tr('Ajouter un allergène à éviter…')}</option>
+          {ALLERGENES_UE.filter(a => !d.sans.includes(a.code)).map(a => <option key={a.code} value={a.code}>{labelAllergene(a.code, LANGUE.code)}</option>)}
         </select>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '12px 0 18px', minHeight: 40, alignItems: 'center' }}>
           {d.sans.length ? d.sans.map(c => (
-            <button key={c} onClick={() => setD(f => ({ ...f, sans: f.sans.filter(x => x !== c) }))} aria-label={`Retirer sans ${labelAllergene(c)}`}
+            <button key={c} onClick={() => setD(f => ({ ...f, sans: f.sans.filter(x => x !== c) }))} aria-label={`${tr('Retirer le filtre')} ${sansAllergene(c)}`}
               style={{ ...chipFiltreStyle, background: '#FDE4D4', color: '#8A3A10' }}>
-              Sans {labelAllergene(c).toLowerCase()} <X size={16}/>
+              {sansAllergene(c)} <X size={16}/>
             </button>
-          )) : <span style={{ color: COLORS.muted, fontSize: 15 }}>Aucun allergène choisi.</span>}
+          )) : <span style={{ color: COLORS.muted, fontSize: 15 }}>{tr('Aucun allergène choisi.')}</span>}
         </div>
         <MentionFiltres style={{ marginBottom: 8 }}/>
         <div style={{ color: COLORS.muted, fontSize: 14, marginBottom: 20, display: 'flex', gap: 6, alignItems: 'center' }}>
-          <Lock size={14}/> Vos filtres ne sont pas enregistrés : ils s'effacent dès que vous terminez ou que la borne se déconnecte.
+          <Lock size={14}/> {tr("Vos filtres ne sont pas enregistrés : ils s'effacent dès que vous terminez ou que la borne se déconnecte.")}
         </div>
         <div style={{ display: 'flex', gap: 12 }}>
-          <button onClick={() => setD({ regimes: [], sans: [] })} style={{ flex: 1, height: 60, borderRadius: 16, border: `1.5px solid ${COLORS.border}`, background: COLORS.bg, color: COLORS.marine, fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Tout effacer</button>
-          <button onClick={() => onApply(d)} style={{ flex: 2, height: 60, borderRadius: 16, border: 'none', background: COLORS.teal, color: '#fff', fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Voir {k} article{k > 1 ? 's' : ''}</button>
+          <button onClick={() => setD({ regimes: [], sans: [] })} style={{ flex: 1, height: 60, borderRadius: 16, border: `1.5px solid ${COLORS.border}`, background: COLORS.bg, color: COLORS.marine, fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{tr('Tout effacer')}</button>
+          <button onClick={() => onApply(d)} style={{ flex: 2, height: 60, borderRadius: 16, border: 'none', background: COLORS.teal, color: '#fff', fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{tr(k > 1 ? 'Voir {n} articles' : 'Voir {n} article', { n: k })}</button>
         </div>
       </div>
     </div>
@@ -2065,7 +2093,7 @@ function MenuCard({ item, qty, onAdd, onRemove, onShowInfo, benevole = false, in
           padding: '3px 8px', borderRadius: 8,
           fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
           letterSpacing: '0.05em',
-        }}>{interdit ? 'Pas avec ce bracelet' : 'Rupture'}</span>
+        }}>{interdit ? tr('Pas avec ce bracelet') : tr('Rupture')}</span>
       )}
 
       {/* Image générée : mention discrète en haut à droite (la rupture prend la place) */}
@@ -2074,7 +2102,7 @@ function MenuCard({ item, qty, onAdd, onRemove, onShowInfo, benevole = false, in
           position: 'absolute', top: 8, right: 8,
           background: 'rgba(0,0,0,0.45)', color: 'rgba(255,255,255,0.9)',
           padding: '2px 6px', borderRadius: 8, fontSize: 9, fontWeight: 500,
-        }}>Photo non contractuelle</span>
+        }}>{tr('Photo non contractuelle')}</span>
       )}
 
       {/* Badge quantité en cart, en haut à gauche */}
@@ -2093,7 +2121,7 @@ function MenuCard({ item, qty, onAdd, onRemove, onShowInfo, benevole = false, in
         <div style={{ position: 'absolute', top: inCart ? 40 : 8, left: 8, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           {regimesDe(item).filter((c, _, a) => !(c === 'vege' && a.includes('vegan'))).map(c => (
             <span key={c} style={{ background: 'rgba(255,255,255,0.92)', color: c === 'halal' ? '#6B4500' : '#04504A', borderRadius: 8, padding: '3px 8px', fontSize: 12, fontWeight: 800 }}>
-              {REGIMES.find(r => r.code === c)?.court}
+              {regimeCourt(c)}
             </span>
           ))}
         </div>
@@ -2120,11 +2148,11 @@ function MenuCard({ item, qty, onAdd, onRemove, onShowInfo, benevole = false, in
             textShadow: '0 1px 3px rgba(0,0,0,0.5)',
           }}>
             {benevole
-              ? ({ repas: '1 repas', boisson: '1 boisson', eau: '1 eau' }[item.typeConsommation] || '')
+              ? tr({ repas: '1 repas', boisson: '1 boisson', eau: '1 eau' }[item.typeConsommation] || '')
               : `${((item.prix || 0) / 100).toFixed(2)} €`}
           </span>
           {outOfStock ? (
-            <span style={{ fontSize: 11, opacity: 0.8 }}>{interdit ? 'Interdit' : 'Indispo.'}</span>
+            <span style={{ fontSize: 11, opacity: 0.8 }}>{interdit ? tr('Interdit') : tr('Indispo.')}</span>
           ) : qty === 0 ? (
             <button onClick={stop(onAdd)}
               style={{
@@ -2192,10 +2220,10 @@ function IdleWarning({ onContinue, secondsLeft }) {
       }} onClick={e => e.stopPropagation()}>
         <div style={{ fontSize: 48, marginBottom: 12 }}>⏱️</div>
         <div style={{ fontSize: 24, fontWeight: 700, color: COLORS.marine, marginBottom: 8 }}>
-          Vous êtes toujours là ?
+          {tr('Vous êtes toujours là ?')}
         </div>
         <div style={{ fontSize: 15, color: COLORS.muted, marginBottom: 8, lineHeight: 1.5 }}>
-          Votre session va se fermer automatiquement dans
+          {tr('Votre session va se fermer automatiquement dans')}
         </div>
         <div style={{
           fontSize: 40, fontWeight: 800, color: COLORS.red, marginBottom: 24,
@@ -2209,7 +2237,7 @@ function IdleWarning({ onContinue, secondsLeft }) {
             padding: '16px 36px', fontSize: 16, fontWeight: 700,
             cursor: 'pointer', fontFamily: 'inherit', width: '100%',
           }}>
-          Je continue ma commande
+          {tr('Je continue ma commande')}
         </button>
       </div>
     </div>
@@ -2298,11 +2326,11 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
   // Bracelet limité (28/11/2026) : mêmes vérifications que le serveur, pour répondre tout de suite
   const brl = spec?._bracelet || null
   const limiteMsg = !brl ? '' : brl.mineur && cartItems.some(i => i.alcool === true)
-    ? "Un article contient de l'alcool : pas avec ce bracelet. Retirez-le."
+    ? tr("Un article contient de l'alcool : pas avec ce bracelet. Retirez-le.")
     : brl.achatMax != null && total > brl.achatMax
-      ? `Ce panier fait ${(total / 100).toFixed(2)} €. Avec ce bracelet sans code : ${(brl.achatMax / 100).toFixed(2)} € au plus par achat. Retirez un article.`
+      ? tr('Ce panier fait {t} €. Avec ce bracelet sans code : {m} € au plus par achat. Retirez un article.', { t: (total / 100).toFixed(2), m: (brl.achatMax / 100).toFixed(2) })
       : brl.resteJour != null && total > brl.resteJour
-        ? `Ce panier fait ${(total / 100).toFixed(2)} €, il reste ${(brl.resteJour / 100).toFixed(2)} € aujourd'hui sur ce bracelet. Retirez un article.`
+        ? tr("Ce panier fait {t} €, il reste {m} € aujourd'hui sur ce bracelet. Retirez un article.", { t: (total / 100).toFixed(2), m: (brl.resteJour / 100).toFixed(2) })
         : ''
   const bloquePanier = isInsufficient || !!limiteMsg
 
@@ -2428,10 +2456,10 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
       }}>
         <ShoppingCart size={48} style={{ color: COLORS.muted, marginBottom: 16 }}/>
         <div style={{ fontSize: 22, fontWeight: 600, color: COLORS.marine, marginBottom: 8 }}>
-          Votre panier est vide
+          {tr('Votre panier est vide')}
         </div>
         <div style={{ fontSize: 14, color: COLORS.muted, marginBottom: 32 }}>
-          Retournez au menu pour ajouter des articles.
+          {tr('Retournez au menu pour ajouter des articles.')}
         </div>
         <button onClick={onBack}
           style={{
@@ -2440,7 +2468,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
             fontSize: 15, fontWeight: 600, cursor: 'pointer',
             fontFamily: 'inherit',
           }}>
-          ← Retour au menu
+          ← {tr('Retour au menu')}
         </button>
       </div>
     )
@@ -2457,7 +2485,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
       }}>
         <div>
           <div style={{ fontSize: 10, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Bonjour
+            {tr('Bonjour')}
           </div>
           <div style={{ fontSize: 16, fontWeight: 600, color: COLORS.marine }}>
             {spec?.nom || '—'}
@@ -2465,7 +2493,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
         </div>
         <div style={{ paddingLeft: 20 }}>
           <div style={{ fontSize: 10, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Solde
+            {tr('Solde')}
           </div>
           <div style={{ fontSize: 22, fontWeight: 700, color: COLORS.green }}>
             {(solde / 100).toFixed(2)} €
@@ -2479,7 +2507,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
           fontSize: 12, color: COLORS.muted,
         }}>
           <Clock size={13}/>
-          <span>Déco auto dans</span>
+          <span>{tr('Déco auto dans')}</span>
           <span style={{
             fontWeight: 700,
             color: secondsLeft <= 15 ? COLORS.red : COLORS.marine,
@@ -2497,7 +2525,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
             display: 'inline-flex', alignItems: 'center', gap: 6,
             opacity: submitting ? 0.5 : 1,
           }}>
-          <X size={14}/> Terminer
+          <X size={14}/> {tr('Terminer')}
         </button>
       </div>
 
@@ -2516,10 +2544,10 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
               display: 'inline-flex', alignItems: 'center', gap: 4,
               opacity: submitting ? 0.5 : 1,
             }}>
-            <ArrowLeft size={14}/> Retour au menu
+            <ArrowLeft size={14}/> {tr('Retour au menu')}
           </button>
           <div style={{ flex: 1, textAlign: 'center', fontSize: 20, fontWeight: 700, color: COLORS.marine }}>
-            Confirmer la commande
+            {tr('Confirmer la commande')}
           </div>
           <div style={{ width: 110 }}/>{/* spacer pour centrer le titre */}
         </div>
@@ -2543,7 +2571,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
                   {item.nom}
                 </div>
                 <div style={{ fontSize: 12, color: COLORS.muted }}>
-                  {((item.prix || 0) / 100).toFixed(2)} € / unité
+                  {((item.prix || 0) / 100).toFixed(2)} € / {tr('unité')}
                 </div>
               </div>
               {/* Stepper */}
@@ -2589,7 +2617,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
               {/* Bouton suppression */}
               <button onClick={() => removeItem(item.id)}
                 disabled={submitting}
-                title="Retirer l'article"
+                title={tr("Retirer l'article")}
                 style={{
                   background: 'transparent', color: COLORS.muted,
                   border: 'none', padding: 4,
@@ -2609,29 +2637,29 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
           padding: '16px 18px', marginBottom: 16,
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', fontSize: 14, color: COLORS.muted }}>
-            <span>Solde actuel</span>
+            <span>{tr('Solde actuel')}</span>
             <span style={{ fontWeight: 600 }}>{(solde / 100).toFixed(2)} €</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', fontSize: 14, color: COLORS.coral }}>
-            <span>Cette commande</span>
+            <span>{tr('Cette commande')}</span>
             <span style={{ fontWeight: 600 }}>− {(total / 100).toFixed(2)} €</span>
           </div>
           {ecocup?.actif && gobelets > 0 && (<>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', fontSize: 14, color: COLORS.marine }}>
-              <span>Gobelets consignés{consigne.nb ? ` · ${consigne.nb} × ${((ecocup.montant || 0) / 100).toFixed(2)} €` : ''}</span>
+              <span>{tr('Gobelets consignés')}{consigne.nb ? ` · ${consigne.nb} × ${((ecocup.montant || 0) / 100).toFixed(2)} €` : ''}</span>
               <span style={{ fontWeight: 600 }}>{consigne.total ? `− ${(consigne.total / 100).toFixed(2)} €` : '0,00 €'}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '8px 10px', margin: '4px 0', borderRadius: 14, background: COLORS.bg }}>
-              <span style={{ fontSize: 13, color: COLORS.marine }}><b>J'ai déjà mes gobelets</b><br/><span style={{ color: COLORS.muted }}>Je les réutilise : pas de consigne</span></span>
+              <span style={{ fontSize: 13, color: COLORS.marine }}><b>{tr("J'ai déjà mes gobelets")}</b><br/><span style={{ color: COLORS.muted }}>{tr('Je les réutilise : pas de consigne')}</span></span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <button onClick={() => setDeja(Math.max(0, dejaVu - 1))} disabled={dejaVu <= 0} aria-label="Un gobelet réutilisé de moins"
+                <button onClick={() => setDeja(Math.max(0, dejaVu - 1))} disabled={dejaVu <= 0} aria-label={tr('Un gobelet réutilisé de moins')}
                   style={{ width: 40, height: 40, borderRadius: '50%', border: 'none', background: '#fff', fontSize: 20, fontWeight: 800, cursor: 'pointer' }}>−</button>
                 <b style={{ fontSize: 18, minWidth: 18, textAlign: 'center' }}>{dejaVu}</b>
-                <button onClick={() => setDeja(Math.min(gobelets, dejaVu + 1))} disabled={dejaVu >= gobelets} aria-label="Un gobelet réutilisé de plus"
+                <button onClick={() => setDeja(Math.min(gobelets, dejaVu + 1))} disabled={dejaVu >= gobelets} aria-label={tr('Un gobelet réutilisé de plus')}
                   style={{ width: 40, height: 40, borderRadius: '50%', border: 'none', background: '#fff', fontSize: 20, fontWeight: 800, cursor: 'pointer' }}>+</button>
               </span>
             </div>
-            {consigne.total > 0 && <div style={{ fontSize: 12, color: COLORS.muted, padding: '2px 0 4px' }}>Consigne rendue sur votre solde quand vous rapportez le gobelet au bar.</div>}
+            {consigne.total > 0 && <div style={{ fontSize: 12, color: COLORS.muted, padding: '2px 0 4px' }}>{tr('Consigne rendue sur votre solde quand vous rapportez le gobelet au bar.')}</div>}
           </>)}
           <div style={{
             display: 'flex', justifyContent: 'space-between',
@@ -2639,7 +2667,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
             borderTop: `0.5px solid ${COLORS.border}`,
             fontSize: 16,
           }}>
-            <span style={{ fontWeight: 600, color: COLORS.text }}>Nouveau solde</span>
+            <span style={{ fontWeight: 600, color: COLORS.text }}>{tr('Nouveau solde')}</span>
             <span style={{
               fontWeight: 700,
               color: isInsufficient ? COLORS.red : COLORS.green,
@@ -2653,8 +2681,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
               background: '#FBE1DF', color: '#8E211C',
               borderRadius: 10, fontSize: 12,
             }}>
-              <b>Solde insuffisant : il manque {(-soldeAfter / 100).toFixed(2)} €.</b> Retirez un article, ou rechargez sur votre
-              téléphone (« Recharger mon solde » dans votre espace) ou à la billetterie.
+              <b>{tr('Solde insuffisant : il manque {m} €.', { m: (-soldeAfter / 100).toFixed(2) })}</b> {tr('Retirez un article, ou rechargez sur votre téléphone (« Recharger mon solde » dans votre espace) ou à la billetterie.')}
             </div>
           )}
           {limiteMsg && (
@@ -2672,10 +2699,10 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
                 fontSize: 14, fontWeight: 700, fontFamily: 'inherit',
                 cursor: refreshing ? 'wait' : 'pointer', opacity: refreshing ? .6 : 1,
               }}>
-              {refreshing ? 'Lecture du solde…' : 'J\'ai rechargé : actualiser mon solde'}
+              {refreshing ? tr('Lecture du solde…') : tr("J'ai rechargé : actualiser mon solde")}
             </button>
           )}
-          {refreshMsg && <div style={{ marginTop: 6, fontSize: 12, color: COLORS.muted, textAlign: 'center' }}>{refreshMsg}</div>}
+          {refreshMsg && <div style={{ marginTop: 6, fontSize: 12, color: COLORS.muted, textAlign: 'center' }}>{tr(refreshMsg)}</div>}
         </div>
 
         {/* Erreur de validation */}
@@ -2686,7 +2713,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
             border: '0.5px solid #E9A19C', borderRadius: 12,
             fontSize: 13, lineHeight: 1.4,
           }}>
-            {error}
+            {tr(error)}
           </div>
         )}
       </div>
@@ -2708,7 +2735,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
             fontFamily: 'inherit',
             opacity: submitting ? 0.5 : 1,
           }}>
-          Continuer mes choix
+          {tr('Continuer mes choix')}
         </button>
         <button onClick={handleConfirm}
           disabled={submitting || bloquePanier || cartItems.length === 0}
@@ -2724,10 +2751,10 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
           {submitting ? (
             <>
               <RefreshCw size={16} style={{ animation: 'borne-spin 1s linear infinite' }}/>
-              Validation en cours…
+              {tr('Validation en cours…')}
             </>
           ) : (
-            <>✓ Confirmer · {(total / 100).toFixed(2)} €</>
+            <>✓ {tr('Confirmer')} · {(total / 100).toFixed(2)} €</>
           )}
         </button>
       </div>
@@ -2778,15 +2805,15 @@ function PanneImpression({ phase, onRetry, pluriel }) {
       width: '100%', maxWidth: 520, margin: '0 auto 14px', padding: '12px 16px', borderRadius: 14,
       background: '#FBE1DF', color: '#8E211C', border: '0.5px solid #E9A19C', fontSize: 14, lineHeight: 1.45, textAlign: 'center',
     }} role="alert">
-      <b>{phase === 'absente' ? 'L\'imprimante n\'est pas connectée.' : 'L\'imprimante ne répond pas.'}</b>{' '}
-      Photographiez cet écran ou notez {pluriel ? 'vos numéros' : 'votre numéro'}, puis montrez-{pluriel ? 'les' : 'le'} au stand. Prévenez l'équipe.
+      <b>{phase === 'absente' ? tr("L'imprimante n'est pas connectée.") : tr("L'imprimante ne répond pas.")}</b>{' '}
+      {pluriel ? tr("Photographiez cet écran ou notez vos numéros, puis montrez-les au stand. Prévenez l'équipe.") : tr("Photographiez cet écran ou notez votre numéro, puis montrez-le au stand. Prévenez l'équipe.")}
       <div>
         <button onClick={onRetry}
           style={{
             marginTop: 10, background: '#fff', color: COLORS.marine, border: `0.5px solid ${COLORS.marine}`,
             borderRadius: 14, padding: '10px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
           }}>
-          Réessayer l'impression
+          {tr("Réessayer l'impression")}
         </button>
       </div>
     </div>
@@ -2855,21 +2882,21 @@ function Ticket({ resa, onDone, logoUrl, stands = [], festival = '' }) {
         fontSize: 26, fontWeight: 700,
         color: COLORS.marine, marginBottom: 4, textAlign: 'center',
       }}>
-        {phase === 'impression' ? (tickets.length > 1 ? 'Impression de vos tickets…' : 'Impression de votre ticket…') : imprime ? 'Commande confirmée !' : 'Commande payée, tickets non imprimés'}
+        {phase === 'impression' ? (tickets.length > 1 ? tr('Impression de vos tickets…') : tr('Impression de votre ticket…')) : imprime ? tr('Commande confirmée !') : tr('Commande payée, tickets non imprimés')}
       </div>
       <div style={{
         fontSize: 13, color: COLORS.muted, marginBottom: 22,
         textAlign: 'center', maxWidth: 420, lineHeight: 1.5,
       }}>
         {phase === 'impression'
-          ? `Ne partez pas : ${tickets.length > 1 ? `${tickets.length} tickets sortent` : 'votre ticket sort'} de la borne.`
+          ? (tickets.length > 1 ? tr('Ne partez pas : {n} tickets sortent de la borne.', { n: tickets.length }) : tr('Ne partez pas : votre ticket sort de la borne.'))
           : !imprime
-            ? 'Votre commande est bien enregistrée et payée.'
+            ? tr('Votre commande est bien enregistrée et payée.')
             : tickets.length > 1
-              ? `Prenez vos ${tickets.length} tickets et présentez chacun au stand indiqué.`
+              ? tr('Prenez vos {n} tickets et présentez chacun au stand indiqué.', { n: tickets.length })
               : tickets[0]?.stand
-                ? 'Prenez votre ticket et présentez-le au stand indiqué.'
-                : 'Prenez votre ticket et présentez-le au stand.'}
+                ? tr('Prenez votre ticket et présentez-le au stand indiqué.')
+                : tr('Prenez votre ticket et présentez-le au stand.')}
       </div>
       {phase === 'impression' && <Progression progres={progres} colors={COLORS}/>}
       {(phase === 'panne' || phase === 'absente') && <PanneImpression phase={phase} onRetry={reessayer} pluriel={tickets.length > 1}/>}
@@ -2894,18 +2921,18 @@ function Ticket({ resa, onDone, logoUrl, stands = [], festival = '' }) {
           }}>
             {resa?.artiste && (
               <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 800, color: COLORS.marine, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                Artiste · {resa.artiste}
+                {tr('Artiste')} · {resa.artiste}
               </div>
             )}
             {resa?.pour && (
               <div style={{ textAlign: 'center', fontSize: 20, fontWeight: 800, color: COLORS.marine, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Pour : {resa.pour}
+                {tr('Pour :')} {resa.pour}
               </div>
             )}
             {t.stand ? (
               <div style={{ textAlign: 'center', borderBottom: `1px dashed ${COLORS.border}`, paddingBottom: 10 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Stand</div>
-                <div style={{ fontSize: 56, fontWeight: 800, lineHeight: 1, color: COLORS.marine }}>N° {t.stand.numero}</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{tr('Stand')}</div>
+                <div style={{ fontSize: 56, fontWeight: 800, lineHeight: 1, color: COLORS.marine }}>{tr('N°')} {t.stand.numero}</div>
               </div>
             ) : null}
             <div style={{ display: 'grid', gap: 4 }}>
@@ -2913,7 +2940,7 @@ function Ticket({ resa, onDone, logoUrl, stands = [], festival = '' }) {
                 <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14, color: COLORS.text }}>
                   <span style={{ minWidth: 0 }}>
                     <b>{it.qty}×</b> {it.nom}
-                    {!resa?.artiste && <span style={{ display: 'block', fontSize: 11, color: COLORS.muted }}>{((it.prix || 0) / 100).toFixed(2)} € l'unité</span>}
+                    {!resa?.artiste && <span style={{ display: 'block', fontSize: 11, color: COLORS.muted }}>{((it.prix || 0) / 100).toFixed(2)} € {tr("l'unité")}</span>}
                   </span>
                   {!resa?.artiste && <span style={{ flexShrink: 0, fontWeight: 600 }}>{((it.prix || 0) * (it.qty || 0) / 100).toFixed(2)} €</span>}
                 </div>
@@ -2923,15 +2950,15 @@ function Ticket({ resa, onDone, logoUrl, stands = [], festival = '' }) {
               display: 'flex', justifyContent: 'space-between', paddingTop: 8,
               borderTop: `0.5px solid ${COLORS.border}`, fontSize: 14, fontWeight: 700, color: COLORS.marine,
             }}>
-              <span>{resa?.artiste ? 'Avantages artiste' : tickets.length > 1 ? 'Sous-total' : 'Total'}</span>
-              <span>{resa?.artiste ? 'Offert' : `${(t.sousTotal / 100).toFixed(2)} €`}</span>
+              <span>{resa?.artiste ? tr('Avantages artiste') : tickets.length > 1 ? tr('Sous-total') : tr('Total')}</span>
+              <span>{resa?.artiste ? tr('Offert') : `${(t.sousTotal / 100).toFixed(2)} €`}</span>
             </div>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Commande</div>
+              <div style={{ fontSize: 11, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{tr('Commande')}</div>
               <div style={{ fontSize: 30, fontWeight: 800, color: COLORS.coral, lineHeight: 1.1 }}>{t.numero}</div>
               {etatTicket && (
                 <div style={{ fontSize: 12, fontWeight: 700, marginTop: 4, color: etatTicket === 'fait' ? COLORS.green : etatTicket === 'encours' ? COLORS.coral : COLORS.muted }}>
-                  {etatTicket === 'fait' ? 'Imprimé' : etatTicket === 'encours' ? 'En cours…' : 'En attente'}
+                  {etatTicket === 'fait' ? tr('Imprimé') : etatTicket === 'encours' ? tr('En cours…') : tr('En attente')}
                 </div>
               )}
             </div>
@@ -2941,7 +2968,7 @@ function Ticket({ resa, onDone, logoUrl, stands = [], festival = '' }) {
       </div>
       {tickets.length > 1 && !resa?.artiste && (
         <div style={{ fontSize: 15, fontWeight: 700, color: COLORS.marine, marginBottom: 6 }}>
-          Total payé : {(total / 100).toFixed(2)} €
+          {tr('Total payé')} : {(total / 100).toFixed(2)} €
         </div>
       )}
       {resa?.code && (
@@ -2979,10 +3006,10 @@ function Ticket({ resa, onDone, logoUrl, stands = [], festival = '' }) {
         </svg>
         <div>
           <div style={{ fontWeight: 600, color: COLORS.text }}>
-            Retour automatique
+            {tr('Retour automatique')}
           </div>
           <div style={{ fontSize: 11 }}>
-            La borne sera libérée dans {secondsLeft} seconde{secondsLeft > 1 ? 's' : ''}
+            {tr(secondsLeft > 1 ? 'La borne sera libérée dans {n} secondes' : 'La borne sera libérée dans {n} seconde', { n: secondsLeft })}
           </div>
         </div>
       </div>
@@ -2995,7 +3022,7 @@ function Ticket({ resa, onDone, logoUrl, stands = [], festival = '' }) {
           fontSize: 14, fontWeight: 600, cursor: 'pointer',
           fontFamily: 'inherit', display: phase === 'impression' ? 'none' : 'inline-block',
         }}>
-        {imprime ? 'Terminer maintenant' : 'Terminer'}
+        {imprime ? tr('Terminer maintenant') : tr('Terminer')}
       </button>
 
       <style>{`
@@ -3036,26 +3063,26 @@ function TicketBenevole({ resa, onDone, logoUrl, festival = '' }) {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 30, background: COLORS.bg, overflowY: 'auto' }}>
       {logoUrl && <img src={logoUrl} alt="" style={{ maxHeight: 48, maxWidth: 160, marginBottom: 14, objectFit: 'contain' }}/>}
       <div style={{ fontSize: 24, fontWeight: 700, color: COLORS.marine, marginBottom: 14 }}>
-        {phase === 'impression' ? 'Impression de votre ticket…' : phase === 'ok' ? 'Votre ticket est prêt' : 'Commande enregistrée, ticket non imprimé'}
+        {phase === 'impression' ? tr('Impression de votre ticket…') : phase === 'ok' ? tr('Votre ticket est prêt') : tr('Commande enregistrée, ticket non imprimé')}
       </div>
       {phase === 'impression' && <Progression progres={progres} colors={COLORS}/>}
       {(phase === 'panne' || phase === 'absente') && <PanneImpression phase={phase} onRetry={reessayer} pluriel={false}/>}
       <div style={{ background: '#fff', borderRadius: 20, width: 280, border: `1px dashed ${COLORS.border}`, padding: '16px 18px', display: 'grid', gap: 10, textAlign: 'center' }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Bénévole</div>
-        <div style={{ fontSize: 16, fontWeight: 700, color: COLORS.marine }}>Dirigez-vous au stand bénévoles</div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{tr('Bénévole')}</div>
+        <div style={{ fontSize: 16, fontWeight: 700, color: COLORS.marine }}>{tr('Dirigez-vous au stand bénévoles')}</div>
         {resa?.stand && <div style={{ fontSize: 56, fontWeight: 800, lineHeight: 1, color: COLORS.marine }}>N° {resa.stand.numero}</div>}
         <div style={{ borderTop: `1px dashed ${COLORS.border}`, paddingTop: 8, textAlign: 'left', display: 'grid', gap: 4 }}>
           {items.map((it, i) => <div key={i} style={{ fontSize: 15 }}><b>{it.qty}×</b> {it.nom}</div>)}
         </div>
-        {droits && <div style={{ fontSize: 12, color: COLORS.muted, textAlign: 'left' }}>Droits utilisés : {droits}</div>}
+        {droits && <div style={{ fontSize: 12, color: COLORS.muted, textAlign: 'left' }}>{tr('Droits utilisés :')} {droits}</div>}
         <div>
-          <div style={{ fontSize: 11, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Commande</div>
+          <div style={{ fontSize: 11, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{tr('Commande')}</div>
           <div style={{ fontSize: 30, fontWeight: 800, color: COLORS.coral, lineHeight: 1.1 }}>{numero}</div>
         </div>
         {resa?.nom && <div style={{ fontSize: 12, color: COLORS.muted }}>{resa.nom}</div>}
       </div>
       <button onClick={onDone} style={{ marginTop: 18, background: COLORS.marine, color: '#fff', border: 'none', borderRadius: 14, padding: '14px 36px', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
-        {phase === 'impression' ? 'Impression…' : `Terminer (${secondsLeft} s)`}
+        {phase === 'impression' ? tr('Impression…') : `${tr('Terminer')} (${secondsLeft} s)`}
       </button>
     </div>
   )

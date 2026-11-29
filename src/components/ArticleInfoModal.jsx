@@ -19,10 +19,21 @@ import { ALLERGENES_BY_CODE, labelAllergene } from '../utils/allergenes'
 import { REGIMES, regimesDe } from '../menu/regimes'
 import s from './ArticleInfoModal.module.css'
 import useRetourFerme from '../hooks/useRetourFerme'
+import { traducteur } from '../i18n/langue'
+
+// Anglais (amélioration 6, 29/11/2026) : seulement si l'écran appelant passe langue='en'
+const traduire = traducteur({
+  'Photo non contractuelle': 'Photo for illustration only', 'Fermer': 'Close', 'Composition': 'Ingredients', 'Régime': 'Diet',
+  'Allergènes': 'Allergens', 'Aucune information de composition renseignée.': 'No ingredient information provided.',
+  "Déclaré par le stand. Liste indicative : en cas d'allergie, vérifiez au stand.": 'Declared by the stand. Guidance only: if you have an allergy, check at the stand.',
+  'Un de moins': 'One fewer', 'Un de plus': 'One more', 'Ajouter': 'Add', 'Déjà {n} dans le panier': 'Already {n} in your basket',
+  'Ajouter encore — déjà {n} dans le panier': 'Add another — {n} already in your basket', 'Ajouter au panier': 'Add to basket', 'Épuisé': 'Sold out',
+})
 
 const euros = (c) => ((c || 0) / 100).toFixed(2).replace('.', ',') + ' €'
 
-export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty = null, qty = 0, maxAdd = Infinity, sousTitre = null, raisonBloque = 'Épuisé' }) {
+export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty = null, qty = 0, maxAdd = Infinity, sousTitre = null, raisonBloque = 'Épuisé', langue = 'fr' }) {
+  const t = (fr, vars) => traduire(langue, fr, vars)
   const [n, setN] = useState(1)
   // Retour du téléphone (24/11/2026) : ferme cette fenêtre au lieu de quitter l'écran
   useRetourFerme(!!item, onClose)
@@ -59,8 +70,8 @@ export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty
               <span>{item.nom?.[0]?.toUpperCase() || '?'}</span>
             </div>
           )}
-          {item.photoGenerated && photoSrc && <span className={s.nonContract}>Photo non contractuelle</span>}
-          <button type="button" className={s.close} onClick={onClose} aria-label="Fermer"><X size={18} /></button>
+          {item.photoGenerated && photoSrc && <span className={s.nonContract}>{t('Photo non contractuelle')}</span>}
+          <button type="button" className={s.close} onClick={onClose} aria-label={t('Fermer')}><X size={18} /></button>
         </div>
 
         <div className={s.body}>
@@ -71,17 +82,17 @@ export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty
 
           {hasDescription && (
             <div className={s.block}>
-              <div className={s.label}><Info size={11} aria-hidden="true" /> Composition</div>
+              <div className={s.label}><Info size={11} aria-hidden="true" /> {t('Composition')}</div>
               <div className={s.desc}>{item.description}</div>
             </div>
           )}
 
           {regimes.length > 0 && (
             <div className={s.block}>
-              <div className={s.label}>Régime</div>
+              <div className={s.label}>{t('Régime')}</div>
               <div className={s.tags}>
                 {REGIMES.filter(g => regimes.includes(g.code)).map(g => (
-                  <span key={g.code} className={s.tag}>{g.label}{g.code === 'halal' && item.halalCertificateur ? ` · ${item.halalCertificateur}` : ''}</span>
+                  <span key={g.code} className={s.tag}>{langue === 'en' ? g.labelEn : g.label}{g.code === 'halal' && item.halalCertificateur ? ` · ${item.halalCertificateur}` : ''}</span>
                 ))}
               </div>
             </div>
@@ -89,11 +100,11 @@ export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty
 
           {hasAllergenes && (
             <div className={s.block}>
-              <div className={s.label}><AlertTriangle size={11} aria-hidden="true" /> Allergènes</div>
+              <div className={s.label}><AlertTriangle size={11} aria-hidden="true" /> {t('Allergènes')}</div>
               <div className={s.tags}>
                 {allergenes.map(code => {
                   const a = ALLERGENES_BY_CODE[code]
-                  return <span key={code} className={s.tag}>{a?.emoji && <span aria-hidden="true">{a.emoji}</span>}{labelAllergene(code)}</span>
+                  return <span key={code} className={s.tag}>{a?.emoji && <span aria-hidden="true">{a.emoji}</span>}{labelAllergene(code, langue)}</span>
                 })}
                 {allergenesCustom.map((label, i) => <span key={`c-${i}`} className={s.tag}>{label}</span>)}
               </div>
@@ -101,32 +112,32 @@ export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty
           )}
 
           {!hasDescription && !hasAllergenes && (
-            <div className={s.empty}>Aucune information de composition renseignée.</div>
+            <div className={s.empty}>{t('Aucune information de composition renseignée.')}</div>
           )}
 
           {(hasAllergenes || regimes.length > 0) && (
-            <div className={s.empty}>Déclaré par le stand. Liste indicative : en cas d'allergie, vérifiez au stand.</div>
+            <div className={s.empty}>{t("Déclaré par le stand. Liste indicative : en cas d'allergie, vérifiez au stand.")}</div>
           )}
 
           {onAddQty && (
             max > 0 ? (
               <div className={s.addRow}>
-                <button type="button" className={s.step} onClick={() => setN(Math.max(1, qte - 1))} disabled={qte <= 1} aria-label="Un de moins"><Minus size={16} /></button>
+                <button type="button" className={s.step} onClick={() => setN(Math.max(1, qte - 1))} disabled={qte <= 1} aria-label={t('Un de moins')}><Minus size={16} /></button>
                 <b className={s.qty} aria-live="polite">{qte}</b>
-                <button type="button" className={s.step} onClick={() => setN(Math.min(max, qte + 1))} disabled={qte >= max} aria-label="Un de plus"><Plus size={16} /></button>
+                <button type="button" className={s.step} onClick={() => setN(Math.min(max, qte + 1))} disabled={qte >= max} aria-label={t('Un de plus')}><Plus size={16} /></button>
                 <button type="button" className={s.add} onClick={() => { onAddQty(qte); onClose() }}>
-                  Ajouter{sousTitre ? '' : ` · ${euros((item.prix || 0) * qte)}`}
+                  {t('Ajouter')}{sousTitre ? '' : ` · ${euros((item.prix || 0) * qte)}`}
                 </button>
               </div>
             ) : (
-              <div className={s.blocked}>{raisonBloque}</div>
+              <div className={s.blocked}>{t(raisonBloque)}</div>
             )
           )}
-          {qty > 0 && onAddQty && <p className={s.inCart}>Déjà {qty} dans le panier</p>}
+          {qty > 0 && onAddQty && <p className={s.inCart}>{t('Déjà {n} dans le panier', { n: qty })}</p>}
 
           {onAdd && !onAddQty && (
             <button type="button" className={s.add} style={{ width: '100%', marginTop: 12 }} onClick={() => { onAdd(); onClose() }}>
-              {qty > 0 ? `Ajouter encore — déjà ${qty} dans le panier` : 'Ajouter au panier'}
+              {qty > 0 ? t('Ajouter encore — déjà {n} dans le panier', { n: qty }) : t('Ajouter au panier')}
             </button>
           )}
         </div>

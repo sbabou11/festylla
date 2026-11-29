@@ -9,9 +9,9 @@
  */
 
 export const REGIMES = [
-  { code: 'vege',  label: 'Végétarien', court: 'Végé',  icon: 'leaf' },
-  { code: 'vegan', label: 'Végan',      court: 'Végan', icon: 'sprout' },
-  { code: 'halal', label: 'Halal',      court: 'Halal', icon: 'badge-check' },
+  { code: 'vege',  label: 'Végétarien', court: 'Végé',  labelEn: 'Vegetarian', courtEn: 'Veggie', icon: 'leaf' },
+  { code: 'vegan', label: 'Végan',      court: 'Végan', labelEn: 'Vegan',      courtEn: 'Vegan',  icon: 'sprout' },
+  { code: 'halal', label: 'Halal',      court: 'Halal', labelEn: 'Halal',      courtEn: 'Halal',  icon: 'badge-check' },
 ]
 
 export const MENTION_INDICATIVE = "Liste indicative, renseignée par les stands. Traces possibles : en cas d'allergie, vérifiez au stand avant de commander."

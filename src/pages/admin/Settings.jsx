@@ -10,6 +10,7 @@ import FacturationSettings from './settings/FacturationSettings'
 
 import RapportCloture from './settings/RapportCloture'
 import SecoursSettings from './settings/SecoursSettings'
+import LanguesSettings from './settings/LanguesSettings'
 import { APP_VERSION_LONG } from '../../utils/buildInfo'
 import { useExport }             from '../../hooks/useExport'
 import { migrerVersV2 }          from '../../utils/migrationV2'
@@ -83,6 +84,7 @@ const FAMILLES = [
     { cle: 'general',      nom: 'Paramètres généraux' },
     { cle: 'thematiques',  nom: "Thématiques d'exposition", si: 'facturation' },
     { cle: 'studio',       nom: 'Personnalisation visuelle' },
+    { cle: 'langues',      nom: 'Langues proposées au public', si: 'secours' },
   ]],
   ['Documents', [
     { cle: 'organisateur', nom: "Coordonnées de l'organisateur", si: 'facturation' },
@@ -333,6 +335,9 @@ export default function Settings({ onNavigate }) {
 
       {/* Exposants et facturation (thématiques, organisateur, identité, TVA, templates) */}
       {!emLinked && <FacturationSettings currentEventId={currentEventId} onNavigate={onNavigate} wrap={rub}/>}
+
+      {/* Langues proposées au public (amélioration 6, 29/11/2026) */}
+      {rub('langues', <LanguesSettings/>)}
 
       {/* Modes de secours du paiement (20/11/2026) */}
       {rub('secours', <SecoursSettings/>)}

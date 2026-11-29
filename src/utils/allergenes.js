@@ -7,20 +7,20 @@
  */
 
 export const ALLERGENES_UE = [
-  { code: 'gluten',     label: 'Gluten',           emoji: '🌾' },
-  { code: 'crustaces',  label: 'Crustacés',        emoji: '🦐' },
-  { code: 'oeufs',      label: 'Œufs',             emoji: '🥚' },
-  { code: 'poissons',   label: 'Poissons',         emoji: '🐟' },
-  { code: 'arachides',  label: 'Arachides',        emoji: '🥜' },
-  { code: 'soja',       label: 'Soja',             emoji: '🫘' },
-  { code: 'lait',       label: 'Lait',             emoji: '🥛' },
-  { code: 'fruits_coque', label: 'Fruits à coque', emoji: '🌰' },
-  { code: 'celeri',     label: 'Céleri',           emoji: '🌿' },
-  { code: 'moutarde',   label: 'Moutarde',         emoji: '🟡' },
-  { code: 'sesame',     label: 'Graines de sésame', emoji: '🌱' },
-  { code: 'sulfites',   label: 'Sulfites',         emoji: '🍷' },
-  { code: 'lupin',      label: 'Lupin',            emoji: '🌼' },
-  { code: 'mollusques', label: 'Mollusques',       emoji: '🐚' },
+  { code: 'gluten',     label: 'Gluten', labelEn: 'Cereals containing gluten',           emoji: '🌾' },
+  { code: 'crustaces',  label: 'Crustacés', labelEn: 'Crustaceans',        emoji: '🦐' },
+  { code: 'oeufs',      label: 'Œufs', labelEn: 'Eggs',             emoji: '🥚' },
+  { code: 'poissons',   label: 'Poissons', labelEn: 'Fish',         emoji: '🐟' },
+  { code: 'arachides',  label: 'Arachides', labelEn: 'Peanuts',        emoji: '🥜' },
+  { code: 'soja',       label: 'Soja', labelEn: 'Soybeans',             emoji: '🫘' },
+  { code: 'lait',       label: 'Lait', labelEn: 'Milk',             emoji: '🥛' },
+  { code: 'fruits_coque', label: 'Fruits à coque', labelEn: 'Nuts', emoji: '🌰' },
+  { code: 'celeri',     label: 'Céleri', labelEn: 'Celery',           emoji: '🌿' },
+  { code: 'moutarde',   label: 'Moutarde', labelEn: 'Mustard',         emoji: '🟡' },
+  { code: 'sesame',     label: 'Graines de sésame', labelEn: 'Sesame seeds', emoji: '🌱' },
+  { code: 'sulfites',   label: 'Sulfites', labelEn: 'Sulphites',         emoji: '🍷' },
+  { code: 'lupin',      label: 'Lupin', labelEn: 'Lupin',            emoji: '🌼' },
+  { code: 'mollusques', label: 'Mollusques', labelEn: 'Molluscs',       emoji: '🐚' },
 ]
 
 // Map rapide code → infos, pour résolution en O(1).
@@ -32,7 +32,8 @@ export const ALLERGENES_BY_CODE = Object.fromEntries(
  * Résout un code allergène en label affichable.
  * Si le code n'est pas dans la liste UE, renvoie le code tel quel (custom).
  */
-export function labelAllergene(code) {
+export function labelAllergene(code, langue = 'fr') {
   const a = ALLERGENES_BY_CODE[code]
-  return a ? a.label : code
+  // Anglais (amélioration 6, 29/11/2026) : noms officiels de l'annexe II du règlement INCO
+  return a ? (langue === 'en' && a.labelEn ? a.labelEn : a.label) : code
 }

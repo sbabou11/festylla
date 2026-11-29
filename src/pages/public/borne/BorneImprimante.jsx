@@ -7,6 +7,7 @@
  * Progression      : barre affichée pendant l'impression (ticket 1 sur 2, pourcentage, temps restant).
  * Les couleurs viennent de la palette de la borne (prop colors).
  */
+import { tr } from '../../../i18n/borne'
 import React, { useState } from 'react'
 import { Printer } from 'lucide-react'
 import { useImprimante } from '../../../hooks/useImpression'
@@ -75,14 +76,14 @@ export function Progression({ progres, colors }) {
   return (
     <div style={{ width: '100%', maxWidth: 420, margin: '0 auto 16px' }} role="status" aria-live="polite">
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, fontWeight: 700, color: colors.marine, marginBottom: 6 }}>
-        <span>Ticket {progres.ticket} sur {progres.total}</span>
+        <span>{tr('Ticket {t} sur {n}', { t: progres.ticket, n: progres.total })}</span>
         <span>{progres.pourcent} %</span>
       </div>
       <div style={{ height: 12, borderRadius: 6, background: colors.border, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${progres.pourcent}%`, background: colors.coral, borderRadius: 6, transition: 'width 150ms linear' }}/>
       </div>
       <div style={{ fontSize: 13, color: colors.muted, marginTop: 6, textAlign: 'center' }}>
-        {reste > 0 ? `Encore ${reste} seconde${reste > 1 ? 's' : ''} environ` : 'Presque terminé…'}
+        {reste > 0 ? tr(reste > 1 ? 'Encore {n} secondes environ' : 'Encore {n} seconde environ', { n: reste }) : tr('Presque terminé…')}
       </div>
     </div>
   )
