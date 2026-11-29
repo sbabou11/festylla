@@ -8,6 +8,10 @@
 import { traducteur } from './langue'
 
 export const EN_BORNE = {
+  "Arrondir à {m} € pour l'ONG Ylla": "Round up to €{m} for the Ylla NGO",
+  "+ {m} € de don · lutte contre le cancer du sein · sans reçu fiscal": "+ €{m} donation · fighting breast cancer · no tax receipt",
+  "Don à l'ONG Ylla (arrondi)": "Donation to the Ylla NGO (round-up)",
+  "Merci : {m} € pour l'ONG Ylla": "Thank you: €{m} for the Ylla NGO",
   "Ce QR imprimé n'est plus accepté. Ouvrez votre espace sur votre téléphone et présentez le QR qui change toutes les 30 secondes.": "This printed QR code is no longer accepted. Open your space on your phone and show the QR code that changes every 30 seconds.",
   "Compte introuvable. Demandez à la billetterie.": "Account not found. Please ask at the ticket desk.",
   "Erreur de connexion. Réessayez dans un instant.": "Connection error. Try again in a moment.",

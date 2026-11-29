@@ -53,3 +53,13 @@ export function montantDon(montant, solde) {
   return m <= Math.round(Number(solde) || 0) ? m : 0
 }
 
+
+/**
+ * Arrondi solidaire (amélioration 7, maquette validée le 29/11/2026) : ce qui manque pour arriver à
+ * l'euro supérieur, en centimes (0 si le total est déjà rond). Jamais proposé coché d'avance.
+ */
+export const arrondiDe = (totalCentimes) => {
+  const t = Math.max(0, Math.round(Number(totalCentimes) || 0))
+  return (100 - (t % 100)) % 100
+}
+export const LIBELLE_ARRONDI = `Arrondi solidaire · ${BENEFICIAIRE}`

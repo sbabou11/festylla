@@ -25,7 +25,7 @@
  *   - Pas d'historique, pas d'infos personnelles affichées.
  */
 import React, { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from 'react'
-import { ArrowLeft, RefreshCw, Plus, Minus, ShoppingCart, Clock, X, Maximize2, ScanLine, KeyRound, Delete, Printer, Lock, Watch, SlidersHorizontal, Check, Info, Leaf, Sprout, BadgeCheck } from 'lucide-react'
+import { ArrowLeft, RefreshCw, Plus, Minus, ShoppingCart, Clock, X, Maximize2, ScanLine, KeyRound, Delete, Printer, Lock, Watch, SlidersHorizontal, Check, Info, Leaf, Sprout, BadgeCheck, Heart } from 'lucide-react'
 import useKioskMode from '../../hooks/useKioskMode'
 import ArticleInfoModal from '../../components/ArticleInfoModal'
 import { createWedge } from '../../utils/scanWedge'
@@ -49,6 +49,7 @@ import { apiFetch } from '../../firebase/session'
 import useAttente from '../../hooks/useAttente'
 import { LANGUE, tr } from '../../i18n/borne'
 import { nomArticle, nomFrancaisSiTraduit } from '../../i18n/langue'
+import { arrondiDe } from '../../utils/dons'
 import { standsAvecAttente } from './spectateur/AttenteStands'
 import { LIBELLE_NIVEAU } from '../../utils/attente'
 
@@ -2323,7 +2324,13 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
   const dejaVu = deja == null ? Math.min(spec?._gobelets || 0, gobelets) : Math.min(deja, gobelets)
   const consigne = consigneDuPanier(ecocup, gobelets, dejaVu)
   const solde = spec?.solde || 0
-  const soldeAfter = solde - total - consigne.total
+  // Arrondi solidaire (amélioration 7, maquette validée le 29/11/2026) : jamais coché d'avance ;
+  // pas pour un bracelet de mineur ou plafonné, ni si le solde ne le permet pas
+  const [arrondiChoisi, setArrondiChoisi] = useState(false)
+  const arrondi = arrondiDe(total)
+  const arrondiPossible = !spec?._bracelet && arrondi > 0 && solde >= total + consigne.total + arrondi
+  const don = arrondiChoisi && arrondiPossible ? arrondi : 0
+  const soldeAfter = solde - total - consigne.total - don
   const isInsufficient = soldeAfter < 0
   // Bracelet limité (28/11/2026) : mêmes vérifications que le serveur, pour répondre tout de suite
   const brl = spec?._bracelet || null
@@ -2422,6 +2429,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
         source: 'borne',
         remise: true,                 // ← ticket imprimé : le stand ne suit pas la commande à l'écran
         consigne: consigne.nb ? { nb: consigne.nb } : null,   // ← gobelets consignés (écocup)
+        arrondi: don,                 // ← arrondi solidaire choisi par le client (0 sinon)
       })
       // createCommande retourne { id, numero, code }. Pour le ticket, on
       // construit un objet enrichi avec les items et le total déjà calculés
@@ -2432,6 +2440,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
           nom: i.nom, qty: i.qty, prix: i.prixUnit, standId: i.standId,
         })),
         total,
+        don: cmd.don || 0,
       }
       // Succès → vide le panier et transmet au ticket de fin
       setCart({})
@@ -2632,6 +2641,28 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
           ))}
         </div>
 
+        {/* Arrondi solidaire : case jamais cochée d'avance */}
+        {arrondiPossible && (
+          <button onClick={() => setArrondiChoisi(v => !v)} disabled={submitting} role="checkbox" aria-checked={arrondiChoisi}
+            style={{
+              width: '100%', display: 'flex', gap: 14, alignItems: 'center', textAlign: 'left', marginBottom: 16,
+              background: arrondiChoisi ? '#FCE7EF' : '#fff', color: COLORS.text, borderRadius: 20, padding: '14px 18px',
+              border: arrondiChoisi ? '2px solid #D63B72' : `1.5px solid ${COLORS.border}`, cursor: submitting ? 'not-allowed' : 'pointer', fontFamily: 'inherit',
+            }}>
+            <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: 9, flex: 'none', display: 'grid', placeItems: 'center', color: '#fff',
+              border: `2px solid ${arrondiChoisi ? '#D63B72' : 'rgba(0,48,72,.3)'}`, background: arrondiChoisi ? '#D63B72' : '#fff' }}>
+              {arrondiChoisi && <Check size={18}/>}
+            </span>
+            <span style={{ flex: 1 }}>
+              <b style={{ fontSize: 16 }}>{tr("Arrondir à {m} € pour l'ONG Ylla", { m: ((total + arrondi) / 100).toFixed(2) })}</b>
+              <span style={{ display: 'block', fontSize: 13, color: COLORS.muted, marginTop: 2 }}>
+                {tr('+ {m} € de don · lutte contre le cancer du sein · sans reçu fiscal', { m: (arrondi / 100).toFixed(2) })}
+              </span>
+            </span>
+            <Heart size={24} color="#D63B72" aria-hidden="true"/>
+          </button>
+        )}
+
         {/* Récap solde */}
         <div style={{
           background: '#fff', borderRadius: 20,
@@ -2646,6 +2677,12 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
             <span>{tr('Cette commande')}</span>
             <span style={{ fontWeight: 600 }}>− {(total / 100).toFixed(2)} €</span>
           </div>
+          {don > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', fontSize: 14, color: '#B0305E' }}>
+              <span>{tr("Don à l'ONG Ylla (arrondi)")}</span>
+              <span style={{ fontWeight: 600 }}>− {(don / 100).toFixed(2)} €</span>
+            </div>
+          )}
           {ecocup?.actif && gobelets > 0 && (<>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', fontSize: 14, color: COLORS.marine }}>
               <span>{tr('Gobelets consignés')}{consigne.nb ? ` · ${consigne.nb} × ${((ecocup.montant || 0) / 100).toFixed(2)} €` : ''}</span>
@@ -2756,7 +2793,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
               {tr('Validation en cours…')}
             </>
           ) : (
-            <>✓ {tr('Confirmer')} · {(total / 100).toFixed(2)} €</>
+            <>✓ {tr('Confirmer')} · {((total + don) / 100).toFixed(2)} €</>
           )}
         </button>
       </div>
@@ -2900,6 +2937,11 @@ function Ticket({ resa, onDone, logoUrl, stands = [], festival = '' }) {
                 ? tr('Prenez votre ticket et présentez-le au stand indiqué.')
                 : tr('Prenez votre ticket et présentez-le au stand.')}
       </div>
+      {resa?.don > 0 && (
+        <div style={{ display: 'inline-flex', gap: 10, alignItems: 'center', background: '#FCE7EF', color: '#8E1F4A', borderRadius: 14, padding: '10px 16px', fontSize: 15, fontWeight: 600, marginBottom: 16 }}>
+          <Heart size={18} aria-hidden="true"/> {tr("Merci : {m} € pour l'ONG Ylla", { m: (resa.don / 100).toFixed(2) })}
+        </div>
+      )}
       {phase === 'impression' && <Progression progres={progres} colors={COLORS}/>}
       {(phase === 'panne' || phase === 'absente') && <PanneImpression phase={phase} onRetry={reessayer} pluriel={tickets.length > 1}/>}
 

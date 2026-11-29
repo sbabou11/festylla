@@ -18,6 +18,7 @@ import { db }        from './config'
 import { nowStr, uid, makeResaCode, fmt } from '../utils/helpers'
 import { toCents } from '../utils/money'
 import { lireNumeroTicket } from '../menu/organiser'
+import { arrondiDe, LIBELLE_ARRONDI, BENEFICIAIRE } from '../utils/dons'
 
 const SEUIL_STOCK = 10
 
@@ -2220,7 +2221,7 @@ export const getNextCommandeNumero = async (evId = null) => {
 // pour les ventes encaissées à la billetterie pendant une panne de la borne (comptées à part).
 // consigne (écocup, 28/11/2026) : { nb } gobelets consignés à ce paiement ; montant lu dans settings/carte,
 // nombre limité aux gobelets du panier ; opération à part 'consigne' (pas une vente)
-export const createCommande = async ({ specId, specDocId = null, specNom, items, payNow, staff, code, source, remise = false, marque = null, consigne = null }, evId = null) => {
+export const createCommande = async ({ specId, specDocId = null, specNom, items, payNow, staff, code, source, remise = false, marque = null, consigne = null, arrondi = 0 }, evId = null) => {
   const eventId = evId || getEventId()
   if (!eventId) throw new Error('Aucun événement courant')
   if (!specId) throw new Error('Spectateur requis')
@@ -2254,6 +2255,10 @@ export const createCommande = async ({ specId, specDocId = null, specNom, items,
   if (payNow && (specData.solde || 0) < total) {
     throw new Error(`Solde insuffisant (${((specData.solde||0)/100).toFixed(2)} € disponibles, ${(total/100).toFixed(2)} € requis)`)
   }
+  // Arrondi solidaire (amélioration 7, 29/11/2026) : choisi par le client à la borne, jamais coché
+  // d'avance ; seulement l'écart jusqu'à l'euro supérieur, débité avec la commande
+  const don = payNow && Number(arrondi) > 0 ? arrondiDe(total) : 0
+  if (Number(arrondi) > 0 && Math.round(Number(arrondi)) !== don) throw new Error("L'arrondi a changé : vérifiez votre commande.")
 
   // Récupère le numéro du jour (transaction atomique pour éviter les doublons)
   const numero = await getNextCommandeNumero(eventId)
@@ -2320,7 +2325,7 @@ export const createCommande = async ({ specId, specDocId = null, specNom, items,
       const montantConsigne = nbConsigne * Math.round(Number(eco?.montant) || 0)
 
       // ─── PHASE 2 : VÉRIFICATIONS ───
-      if (soldeBefore < total + montantConsigne) throw new Error('Solde insuffisant')
+      if (soldeBefore < total + montantConsigne + don) throw new Error('Solde insuffisant')
       const soldeAfter = soldeBefore - total
       for (let i = 0; i < items.length; i++) {
         const data = stockDocs[i].data()
@@ -2331,12 +2336,21 @@ export const createCommande = async ({ specId, specDocId = null, specNom, items,
       }
 
       // ─── PHASE 3 : TOUTES LES ÉCRITURES ───
-      txn.update(specRef, { solde: increment(-(total + montantConsigne)) })
+      txn.update(specRef, { solde: increment(-(total + montantConsigne + don)) })
       if (montantConsigne > 0) {
         txn.set(doc(collection(db, 'events', eventId, 'transactions')), {
           specId, specNom: specData.nom || '—', type: 'consigne', nb: nbConsigne, montantUnit: Math.round(Number(eco.montant)),
           label: `Consigne · ${nbConsigne} gobelet${nbConsigne > 1 ? 's' : ''}`, montant: montantConsigne, staff: staff || '—',
           soldeBefore: soldeAfter, soldeAfter: soldeAfter - montantConsigne, commandeNumero: numero,
+          ...(source ? { source } : {}), date: nowStr(), timestamp: now.toISOString(), heure: now.toLocaleTimeString('fr-FR'), createdAt: serverTimestamp(),
+        })
+      }
+      // Don d'arrondi à l'ONG : à part des ventes (type 'don', comme le don du solde)
+      if (don > 0) {
+        txn.set(doc(collection(db, 'events', eventId, 'transactions')), {
+          specId, specNom: specData.nom || '—', type: 'don', arrondi: true, beneficiaire: BENEFICIAIRE,
+          label: LIBELLE_ARRONDI, montant: don, staff: staff || '—',
+          soldeBefore: soldeAfter - montantConsigne, soldeAfter: soldeAfter - montantConsigne - don, commandeNumero: numero,
           ...(source ? { source } : {}), date: nowStr(), timestamp: now.toISOString(), heure: now.toLocaleTimeString('fr-FR'), createdAt: serverTimestamp(),
         })
       }
@@ -2376,7 +2390,7 @@ export const createCommande = async ({ specId, specDocId = null, specNom, items,
     label: `Commande #${numero} créée${payNow ? ' (débitée)' : ' (à débiter au retrait)'}${marque?.panneBorne ? ' à la billetterie, borne en panne' : ''}`,
   })
 
-  return { id: commandeId, numero, code: code || null }
+  return { id: commandeId, numero, code: code || null, don }
 }
 
 // ════════════════════════════════════════════════════════════════════
