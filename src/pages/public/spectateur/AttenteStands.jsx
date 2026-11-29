@@ -7,6 +7,7 @@ import { Clock } from 'lucide-react'
 import clsx from 'clsx'
 import { LIBELLE_NIVEAU, hm } from '../../../utils/attente'
 import s from './AttenteStands.module.css'
+import { tr, LANGUE, locale } from '../../../i18n/spectateur'
 
 /** Stands des articles, dans l'ordre de la carte, avec une attente connue */
 export function standsAvecAttente(items = [], stands = [], attente = {}) {
@@ -19,16 +20,16 @@ export default function AttenteStands({ items, stands, attente }) {
   if (!lignes.length) return null
   return (
     <div className={clsx('nv-card', s.boite)}>
-      <span className={s.titre}>Attente aux stands</span>
+      <span className={s.titre}>{tr("Attente aux stands")}</span>
       {lignes.map(({ st, a }) => (
         <div key={st.id} className={s.ligne}>
-          <span className={s.nom}><Clock size={14} aria-hidden="true" /> {st.nom || `Stand ${st.numero}`}</span>
+          <span className={s.nom}><Clock size={14} aria-hidden="true" /> {st.nom || tr("Stand {numero}", { numero: st.numero })}</span>
           {a.mediane != null
-            ? <b className={s.temps}>≈ {a.mediane} min <span className={s.mu}>· mesuré à {hm(Date.parse(a.mesureA))}</span></b>
-            : <span className={clsx(s.niveau, s[a.niveau])}>{LIBELLE_NIVEAU[a.niveau]}</span>}
+            ? <b className={s.temps}>≈ {a.mediane} {tr("min")} <span className={s.mu}>{tr("· mesuré à")} {hm(Date.parse(a.mesureA))}</span></b>
+            : <span className={clsx(s.niveau, s[a.niveau])}>{tr(LIBELLE_NIVEAU[a.niveau])}</span>}
         </div>
       ))}
-      <span className={s.note}>Temps indicatif, mesuré au stand. Il peut changer d'ici à votre passage.</span>
+      <span className={s.note}>{tr("Temps indicatif, mesuré au stand. Il peut changer d'ici à votre passage.")}</span>
     </div>
   )
 }

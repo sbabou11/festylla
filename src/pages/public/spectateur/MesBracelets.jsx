@@ -19,6 +19,7 @@ import { apiFetch } from '../../../firebase/session'
 import { lireBracelet, erreurCode, numeroAffiche } from '../../../utils/bracelet'
 import { obtenirJeton, jetonMemorise, memoriserJeton, raisonSansAlertes } from '../../../utils/alertesTelephone'
 import s from './BraceletSecours.module.css'
+import { tr, LANGUE, locale } from '../../../i18n/spectateur'
 
 export const MAX_BRACELETS = 6
 export const PLAFOND_SANS_CODE_MAX = 30
@@ -64,12 +65,12 @@ export function useBracelets(eventId, demo = false, compte = '') {
 }
 
 export const nomBracelet = (b) => b?.prenom || `Bracelet ${numeroAffiche(b?.numero)}`
-const euros = (n) => `${Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €`
+const euros = (n) => `${Number(n).toLocaleString(locale(), { maximumFractionDigits: 2 })} €`
 
 /** « Sans code · 20 €/jour » */
 export function resumeBracelet(b) {
-  if (b.statut === 'bloque') return b.motif === 'essais' ? 'Bloqué après 3 codes faux · ne paie plus' : 'Bloqué · ne paie plus'
-  return [b.avecCode ? 'Avec code' : 'Sans code', b.plafondJour ? `${euros(b.plafondJour)}/jour` : ''].filter(Boolean).join(' · ')
+  if (b.statut === 'bloque') return b.motif === 'essais' ? tr("Bloqué après 3 codes faux · ne paie plus") : tr("Bloqué · ne paie plus")
+  return [b.avecCode ? tr("Avec code") : tr("Sans code"), b.plafondJour ? tr("{v}/jour", { v: euros(b.plafondJour) }) : ''].filter(Boolean).join(' · ')
 }
 
 /** Carte de l'accueil (accès rapide) : seulement si au moins un bracelet est relié */
@@ -78,11 +79,11 @@ export function CarteBraceletsAccueil({ bracelets, onOpen }) {
   if (!actifs.length) return null
   const enfants = actifs.filter(b => b.mineur).map(b => b.prenom).filter(Boolean)
   return (
-    <button type="button" className={`nv-glass nv-press ${s.accueil}`} onClick={onOpen} aria-label="Mes bracelets">
+    <button type="button" className={`nv-glass nv-press ${s.accueil}`} onClick={onOpen} aria-label={tr("Mes bracelets")}>
       <span className={s.ic} aria-hidden="true"><Watch size={20} /></span>
       <span className={s.txt}>
-        <b>Mes bracelets</b>
-        <span className="nv-mu">{actifs.length} relié{actifs.length > 1 ? 's' : ''}{enfants.length ? ` · ${enfants.join(', ')}` : ''}</span>
+        <b>{tr("Mes bracelets")}</b>
+        <span className="nv-mu">{tr(actifs.length > 1 ? '{n} reliés' : '{n} relié', { n: actifs.length })}{enfants.length ? ` · ${enfants.join(', ')}` : ''}</span>
       </span>
       <ChevronRight size={20} aria-hidden="true" />
     </button>
@@ -124,7 +125,7 @@ export default function MesBracelets({ solde, etat }) {
       aller(retour)
       return true
     } catch (e) {
-      setErr(e.message || 'Enregistrement impossible, réessayez.')
+      setErr(e.message || tr("Enregistrement impossible, réessayez."))
       return false
     } finally { setBusy(false) }
   }
@@ -136,17 +137,17 @@ export default function MesBracelets({ solde, etat }) {
   /** Vérifie les réglages saisis avant d'aller plus loin (le serveur revérifie) */
   const erreurInfos = () => {
     const p = plafondNombre()
-    if (form.plafond !== '' && (!p || p <= 0)) return 'Plafond par jour : un montant en euros.'
-    if (!form.avecCode && !form.mineur) return "Un bracelet sans code doit être celui d'un mineur."
-    if (!form.avecCode && !p) return 'Sans code, le plafond par jour est obligatoire.'
-    if (!form.avecCode && p > PLAFOND_SANS_CODE_MAX) return `Sans code, le plafond est de ${PLAFOND_SANS_CODE_MAX} € par jour au plus.`
+    if (form.plafond !== '' && (!p || p <= 0)) return tr("Plafond par jour : un montant en euros.")
+    if (!form.avecCode && !form.mineur) return tr("Un bracelet sans code doit être celui d'un mineur.")
+    if (!form.avecCode && !p) return tr("Sans code, le plafond par jour est obligatoire.")
+    if (!form.avecCode && p > PLAFOND_SANS_CODE_MAX) return tr("Sans code, le plafond est de {PLAFOND_SANS_CODE_MAX} € par jour au plus.", { PLAFOND_SANS_CODE_MAX: PLAFOND_SANS_CODE_MAX })
     return ''
   }
 
   const scanne = (texte) => {
     const n = lireBracelet(texte)
-    if (!n) { setErr("Ce QR n'est pas celui d'un bracelet YllaCash. Scannez le QR imprimé sur le bracelet."); return }
-    if ((bracelets || []).some(b => b.numero === n && b.statut === 'actif')) { setErr('Ce bracelet est déjà relié à votre compte.'); return }
+    if (!n) { setErr(tr("Ce QR n'est pas celui d'un bracelet YllaCash. Scannez le QR imprimé sur le bracelet.")); return }
+    if ((bracelets || []).some(b => b.numero === n && b.statut === 'actif')) { setErr(tr("Ce bracelet est déjà relié à votre compte.")); return }
     setNumero(n); setForm({ ...VIDE, prenom: actifs.length ? '' : 'Moi' }); aller('infos')
   }
 
@@ -155,7 +156,7 @@ export default function MesBracelets({ solde, etat }) {
     if (e) { setErr(e); return }
     if (form.avecCode) { setModeCode('relier'); aller('code1'); return }
     envoyer({ action: 'bracelet-relier', bracelet: numero, code: null, prenom: form.prenom, mineur: form.mineur, plafondJour: plafondNombre() },
-      `Bracelet ${form.prenom || numeroAffiche(numero)} relié, sans code`)
+      tr("Bracelet {v} relié, sans code", { v: form.prenom || numeroAffiche(numero) }))
   }
 
   const premierCode = (c) => {
@@ -164,12 +165,12 @@ export default function MesBracelets({ solde, etat }) {
     setErr(''); setCode1(c); setVue('code2')
   }
   const secondCode = (c) => {
-    if (c !== code1) { aller('code1'); setErr('Les deux codes ne correspondent pas. Recommencez.'); return }
+    if (c !== code1) { aller('code1'); setErr(tr("Les deux codes ne correspondent pas. Recommencez.")); return }
     if (modeCode === 'relier') {
       envoyer({ action: 'bracelet-relier', bracelet: numero, code: c, prenom: form.prenom, mineur: form.mineur, plafondJour: plafondNombre() },
-        'Bracelet relié, code enregistré')
+        tr("Bracelet relié, code enregistré"))
     } else {
-      envoyer({ action: 'bracelet-code', numero, code: c }, choisi?.avecCode ? 'Nouveau code enregistré' : 'Code ajouté', 'detail')
+      envoyer({ action: 'bracelet-code', numero, code: c }, choisi?.avecCode ? tr("Nouveau code enregistré") : tr("Code ajouté"), 'detail')
     }
   }
 
@@ -181,8 +182,8 @@ export default function MesBracelets({ solde, etat }) {
       const r = await appel({ action: 'bracelet-alertes-telephone', token: j })
       memoriserJeton(eventId, compte, j); setJeton(j)
       if (typeof r.telephones === 'number') setTelephones(r.telephones)
-      toast.success('Alertes activées sur ce téléphone')
-    } catch (e) { setErr(e.message || "Impossible d'activer les alertes.") }
+      toast.success(tr("Alertes activées sur ce téléphone"))
+    } catch (e) { setErr(e.message || tr("Impossible d'activer les alertes.")) }
     finally { setBusy(false) }
   }
   const couperAlertes = async () => {
@@ -190,8 +191,8 @@ export default function MesBracelets({ solde, etat }) {
     try {
       await appel({ action: 'bracelet-alertes-telephone', token: jeton, retirer: true })
       memoriserJeton(eventId, compte, ''); setJeton('')
-      toast.success('Alertes coupées sur ce téléphone')
-    } catch (e) { setErr(e.message || 'Impossible de couper les alertes.') }
+      toast.success(tr("Alertes coupées sur ce téléphone"))
+    } catch (e) { setErr(e.message || tr("Impossible de couper les alertes.")) }
     finally { setBusy(false) }
   }
   const reglerAlerte = (b, champ) => {
@@ -205,170 +206,170 @@ export default function MesBracelets({ solde, etat }) {
   let corps
   if (vue === 'scan') {
     corps = (<>
-      <b>Scannez le QR du bracelet</b>
-      <QrScanner onScan={scanne} parse={lireBracelet} onIllisible={() => setErr("Ce QR n'est pas celui d'un bracelet YllaCash. Scannez le QR imprimé sur le bracelet.")}
-        placeholder="Numéro du bracelet (ex : K7Q3 PX9M)" hint="Pointez la caméra vers le QR du bracelet" simulate={['FYB-TESTQR26']} completerBillet={false} />
-      <Button variant="secondary" block onClick={() => aller('liste')}>Annuler</Button>
+      <b>{tr("Scannez le QR du bracelet")}</b>
+      <QrScanner onScan={scanne} parse={lireBracelet} onIllisible={() => setErr(tr("Ce QR n'est pas celui d'un bracelet YllaCash. Scannez le QR imprimé sur le bracelet."))}
+        placeholder={tr("Numéro du bracelet (ex : K7Q3 PX9M)")} hint={tr("Pointez la caméra vers le QR du bracelet")} simulate={['FYB-TESTQR26']} completerBillet={false} />
+      <Button variant="secondary" block onClick={() => aller('liste')}>{tr("Annuler")}</Button>
     </>)
   } else if (vue === 'infos' || vue === 'modifier') {
     const ajout = vue === 'infos'
     const mineurVerrou = !ajout && choisi?.mineur
     corps = (<>
-      <b>{ajout ? 'Nouveau bracelet' : `Modifier ${nomBracelet(choisi)}`}</b>
-      <p className="nv-mu">Bracelet n° {numeroAffiche(numero)}{ajout ? ' scanné' : ''}</p>
-      <label className={s.lab} htmlFor="br-prenom">Prénom ou surnom (facultatif)</label>
+      <b>{ajout ? tr("Nouveau bracelet") : tr("Modifier {v}", { v: nomBracelet(choisi) })}</b>
+      <p className="nv-mu">{tr("Bracelet n°")} {numeroAffiche(numero)}{ajout ? tr(" scanné") : ''}</p>
+      <label className={s.lab} htmlFor="br-prenom">{tr("Prénom ou surnom (facultatif)")}</label>
       <input id="br-prenom" className={s.input} value={form.prenom} maxLength={30} autoComplete="off"
-        onChange={e => setForm(f => ({ ...f, prenom: e.target.value }))} placeholder="Ex : Léa" />
+        onChange={e => setForm(f => ({ ...f, prenom: e.target.value }))} placeholder={tr("Ex : Léa")} />
       <div className={s.ligneSwitch}>
-        <span className={s.txt}><b>Mineur</b><span className="nv-mu">{mineurVerrou ? 'Se décoche seulement à la billetterie' : "Pas d'alcool avec ce bracelet"}</span></span>
+        <span className={s.txt}><b>{tr("Mineur")}</b><span className="nv-mu">{mineurVerrou ? tr("Se décoche seulement à la billetterie") : tr("Pas d'alcool avec ce bracelet")}</span></span>
         <button type="button" role="switch" aria-checked={form.mineur} className={s.switch} disabled={mineurVerrou || busy}
-          aria-label="Bracelet d'un mineur"
+          aria-label={tr("Bracelet d'un mineur")}
           onClick={() => setForm(f => ({ ...f, mineur: !f.mineur, avecCode: !f.mineur ? false : true }))} />
       </div>
       {ajout && form.mineur && (
         <div className={s.ligneSwitch}>
-          <span className={s.txt}><b>Définir un code</b><span className="nv-mu">{form.avecCode ? '4 chiffres demandés à la borne' : "Sans code : l'enfant paie en présentant le bracelet"}</span></span>
+          <span className={s.txt}><b>{tr("Définir un code")}</b><span className="nv-mu">{form.avecCode ? tr("4 chiffres demandés à la borne") : tr("Sans code : l'enfant paie en présentant le bracelet")}</span></span>
           <button type="button" role="switch" aria-checked={form.avecCode} className={s.switch} disabled={busy}
-            aria-label="Définir un code pour ce bracelet" onClick={() => setForm(f => ({ ...f, avecCode: !f.avecCode }))} />
+            aria-label={tr("Définir un code pour ce bracelet")} onClick={() => setForm(f => ({ ...f, avecCode: !f.avecCode }))} />
         </div>
       )}
-      <label className={s.lab} htmlFor="br-plafond">Plafond par jour ({(ajout ? !form.avecCode : !choisi?.avecCode) ? 'obligatoire sans code' : 'facultatif'})</label>
+      <label className={s.lab} htmlFor="br-plafond">{tr("Plafond par jour (")}{(ajout ? !form.avecCode : !choisi?.avecCode) ? tr("obligatoire sans code") : tr("facultatif")})</label>
       <input id="br-plafond" className={s.input} value={form.plafond} inputMode="decimal" autoComplete="off"
-        onChange={e => setForm(f => ({ ...f, plafond: e.target.value }))} placeholder="Ex : 20 €" />
+        onChange={e => setForm(f => ({ ...f, plafond: e.target.value }))} placeholder={tr("Ex : 20 €")} />
       {(ajout ? !form.avecCode : !choisi?.avecCode) && (
-        <p className="nv-mu">{PLAFOND_SANS_CODE_MAX} € par jour au plus, {ACHAT_SANS_CODE_MAX} € au plus par achat. Perdu : bloquez-le ici en un geste.</p>
+        <p className="nv-mu">{PLAFOND_SANS_CODE_MAX} {tr("€ par jour au plus,")} {ACHAT_SANS_CODE_MAX} {tr("€ au plus par achat. Perdu : bloquez-le ici en un geste.")}</p>
       )}
-      {ajout && form.avecCode && <p className="nv-mu">Étape suivante : choisir son code à 4 chiffres, tapé deux fois.</p>}
+      {ajout && form.avecCode && <p className="nv-mu">{tr("Étape suivante : choisir son code à 4 chiffres, tapé deux fois.")}</p>}
       {ajout
-        ? <Button block loading={busy} onClick={validerInfos}>{form.avecCode ? 'Continuer' : 'Relier le bracelet'}</Button>
+        ? <Button block loading={busy} onClick={validerInfos}>{form.avecCode ? tr("Continuer") : tr("Relier le bracelet")}</Button>
         : <Button block loading={busy} onClick={() => {
             const sansCode = !choisi?.avecCode
             const p = plafondNombre()
-            if (form.plafond !== '' && (!p || p <= 0)) { setErr('Plafond par jour : un montant en euros.'); return }
-            if (sansCode && !p) { setErr('Sans code, le plafond par jour est obligatoire.'); return }
-            if (sansCode && p > PLAFOND_SANS_CODE_MAX) { setErr(`Sans code, le plafond est de ${PLAFOND_SANS_CODE_MAX} € par jour au plus.`); return }
-            envoyer({ action: 'bracelet-modifier', numero, prenom: form.prenom, mineur: form.mineur, plafondJour: p }, 'Bracelet modifié', 'detail')
-          }}>Enregistrer</Button>}
-      <Button variant="secondary" block disabled={busy} onClick={() => aller(ajout ? 'liste' : 'detail')}>Annuler</Button>
+            if (form.plafond !== '' && (!p || p <= 0)) { setErr(tr("Plafond par jour : un montant en euros.")); return }
+            if (sansCode && !p) { setErr(tr("Sans code, le plafond par jour est obligatoire.")); return }
+            if (sansCode && p > PLAFOND_SANS_CODE_MAX) { setErr(tr("Sans code, le plafond est de {PLAFOND_SANS_CODE_MAX} € par jour au plus.", { PLAFOND_SANS_CODE_MAX: PLAFOND_SANS_CODE_MAX })); return }
+            envoyer({ action: 'bracelet-modifier', numero, prenom: form.prenom, mineur: form.mineur, plafondJour: p }, tr("Bracelet modifié"), 'detail')
+          }}>{tr("Enregistrer")}</Button>}
+      <Button variant="secondary" block disabled={busy} onClick={() => aller(ajout ? 'liste' : 'detail')}>{tr("Annuler")}</Button>
     </>)
   } else if (vue === 'code1' || vue === 'code2') {
     const premier = vue === 'code1'
     corps = (<>
-      <b>{premier ? (modeCode === 'relier' ? 'Choisissez son code' : choisi?.avecCode ? 'Choisissez le nouveau code' : 'Choisissez un code') : 'Tapez-le une 2ᵉ fois'}</b>
-      <p className="nv-mu">Bracelet n° {numeroAffiche(numero)}{form.prenom || choisi?.prenom ? ` · ${form.prenom || choisi?.prenom}` : ''}</p>
-      <p className="nv-mu">4 chiffres. Il sera demandé à la borne, seulement pour payer avec ce bracelet. Évitez 1234 ou une année de naissance.</p>
-      <CodeInput key={`${vue}-${tour}`} length={4} numeric mask autoFocus disabled={busy} label={premier ? 'Code à 4 chiffres' : 'Confirmez le code'}
+      <b>{premier ? (modeCode === 'relier' ? tr("Choisissez son code") : choisi?.avecCode ? tr("Choisissez le nouveau code") : tr("Choisissez un code")) : tr("Tapez-le une 2ᵉ fois")}</b>
+      <p className="nv-mu">{tr("Bracelet n°")} {numeroAffiche(numero)}{form.prenom || choisi?.prenom ? ` · ${form.prenom || choisi?.prenom}` : ''}</p>
+      <p className="nv-mu">{tr("4 chiffres. Il sera demandé à la borne, seulement pour payer avec ce bracelet. Évitez 1234 ou une année de naissance.")}</p>
+      <CodeInput key={`${vue}-${tour}`} length={4} numeric mask autoFocus disabled={busy} label={premier ? tr("Code à 4 chiffres") : tr("Confirmez le code")}
         value={premier ? code1 : code2} onChange={premier ? setCode1 : setCode2} onComplete={premier ? premierCode : secondCode}
         status={err ? 'error' : null} className={s.code} />
-      <Button variant="secondary" block disabled={busy} onClick={() => aller(modeCode === 'relier' ? 'liste' : 'detail')}>Annuler</Button>
+      <Button variant="secondary" block disabled={busy} onClick={() => aller(modeCode === 'relier' ? 'liste' : 'detail')}>{tr("Annuler")}</Button>
     </>)
   } else if (vue === 'bloquer' && choisi) {
     corps = (<>
-      <b>Bloquer {nomBracelet(choisi)} ?</b>
-      <p className="nv-mu">Bracelet n° {numeroAffiche(choisi.numero)}. Il ne permettra plus de payer, même avec le bon code. Les autres bracelets ne changent pas.</p>
-      <Button variant="danger" block loading={busy} onClick={() => envoyer({ action: 'bracelet-bloquer', numero: choisi.numero }, 'Bracelet bloqué')}>Bloquer ce bracelet</Button>
-      <Button variant="secondary" block disabled={busy} onClick={() => aller('detail')}>Annuler</Button>
+      <b>{tr("Bloquer")} {nomBracelet(choisi)} ?</b>
+      <p className="nv-mu">{tr("Bracelet n°")} {numeroAffiche(choisi.numero)}{tr(". Il ne permettra plus de payer, même avec le bon code. Les autres bracelets ne changent pas.")}</p>
+      <Button variant="danger" block loading={busy} onClick={() => envoyer({ action: 'bracelet-bloquer', numero: choisi.numero }, tr("Bracelet bloqué"))}>{tr("Bloquer ce bracelet")}</Button>
+      <Button variant="secondary" block disabled={busy} onClick={() => aller('detail')}>{tr("Annuler")}</Button>
     </>)
   } else if (vue === 'detail' && choisi) {
     const peutSansCode = choisi.mineur && choisi.plafondJour && choisi.plafondJour <= PLAFOND_SANS_CODE_MAX
     corps = (<>
-      <b>{choisi.prenom ? `Bracelet de ${choisi.prenom}` : `Bracelet n° ${numeroAffiche(choisi.numero)}`}</b>
-      <p className="nv-mu">n° {numeroAffiche(choisi.numero)}{choisi.mineur ? ' · mineur' : ''} · {resumeBracelet(choisi).toLowerCase()}</p>
+      <b>{choisi.prenom ? tr("Bracelet de {prenom}", { prenom: choisi.prenom }) : tr("Bracelet n° {v}", { v: numeroAffiche(choisi.numero) })}</b>
+      <p className="nv-mu">n° {numeroAffiche(choisi.numero)}{choisi.mineur ? tr(" · mineur") : ''} · {resumeBracelet(choisi).toLowerCase()}</p>
       {choisi.statut === 'actif' ? (<>
         <p className={s.ok}><ShieldCheck size={16} aria-hidden="true" /> {choisi.avecCode
-          ? `Prêt : à la borne, présentez le bracelet puis tapez son code.${choisi.mineur ? " L'alcool est refusé." : ''}`
-          : `Prêt : à la borne, ${choisi.prenom || 'le porteur'} présente son bracelet, sans code. L'alcool est refusé.`}</p>
+          ? tr("Prêt : à la borne, présentez le bracelet puis tapez son code.{v}", { v: choisi.mineur ? tr(" L'alcool est refusé.") : '' })
+          : tr("Prêt : à la borne, {v} présente son bracelet, sans code. L'alcool est refusé.", { v: choisi.prenom || tr('le porteur') })}</p>
         {/* Alertes au titulaire (maquette validée le 28/11/2026) */}
-        <span className={s.lab}>Me prévenir</span>
+        <span className={s.lab}>{tr("Me prévenir")}</span>
         {jeton ? (<>
           {[
-            ['achat', 'À chaque achat', `« ${choisi.prenom || 'Ce bracelet'} a payé 4,00 € · Crêpes »`],
-            ['plafond', 'Plafond presque atteint', "Quand il reste moins de 5 € aujourd'hui"],
-            ['refus', 'Achat refusé', 'Plafond dépassé, article interdit'],
+            ['achat', tr("À chaque achat"), tr("« {v} a payé 4,00 € · Crêpes »", { v: choisi.prenom || tr('Ce bracelet') })],
+            ['plafond', tr("Plafond presque atteint"), tr("Quand il reste moins de 5 € aujourd'hui")],
+            ['refus', tr("Achat refusé"), tr("Plafond dépassé, article interdit")],
           ].map(([champ, titre, aide]) => (
             <div key={champ} className={s.ligneSwitch}>
               <span className={s.txt}><b>{titre}</b><span className="nv-mu">{aide}</span></span>
               <button type="button" role="switch" aria-checked={!!(choisi.alertes || { achat: true, plafond: true })[champ]} className={s.switch} disabled={busy}
-                aria-label={`Alerte : ${titre}`} onClick={() => reglerAlerte(choisi, champ)} />
+                aria-label={tr("Alerte : {titre}", { titre: titre })} onClick={() => reglerAlerte(choisi, champ)} />
             </div>
           ))}
-          <p className={`nv-mu ${s.petit}`}>Les alertes ne concernent que les achats faits à la borne avec ce bracelet. <button type="button" className={s.lienBtn} disabled={busy} onClick={couperAlertes}>Couper les alertes sur ce téléphone</button></p>
+          <p className={`nv-mu ${s.petit}`}>{tr("Les alertes ne concernent que les achats faits à la borne avec ce bracelet.")} <button type="button" className={s.lienBtn} disabled={busy} onClick={couperAlertes}>{tr("Couper les alertes sur ce téléphone")}</button></p>
         </>) : !alertePlusTard ? (
           <div className={s.ligneSwitch} style={{ display: 'grid', gap: 8 }}>
-            <b>Recevoir les alertes sur ce téléphone ?</b>
-            <span className="nv-mu">YllaCash vous prévient quand un de vos bracelets paie. Les alertes ne montrent que le prénom, le montant et l'article. Vous pouvez les couper ici à tout moment.</span>
+            <b>{tr("Recevoir les alertes sur ce téléphone ?")}</b>
+            <span className="nv-mu">{tr("YllaCash vous prévient quand un de vos bracelets paie. Les alertes ne montrent que le prénom, le montant et l'article. Vous pouvez les couper ici à tout moment.")}</span>
             {raisonSansAlertes() && <span className="nv-mu">{raisonSansAlertes()}</span>}
-            <Button block loading={busy} onClick={autoriserAlertes}>Autoriser les alertes</Button>
-            <Button variant="secondary" block disabled={busy} onClick={() => setAlertePlusTard(true)}>Plus tard</Button>
+            <Button block loading={busy} onClick={autoriserAlertes}>{tr("Autoriser les alertes")}</Button>
+            <Button variant="secondary" block disabled={busy} onClick={() => setAlertePlusTard(true)}>{tr("Plus tard")}</Button>
           </div>
         ) : (
-          <button type="button" className={s.lienBtn} onClick={() => setAlertePlusTard(false)}>Activer les alertes sur ce téléphone</button>
+          <button type="button" className={s.lienBtn} onClick={() => setAlertePlusTard(false)}>{tr("Activer les alertes sur ce téléphone")}</button>
         )}
         <Button variant="secondary" block onClick={() => { setForm({ prenom: choisi.prenom || '', mineur: !!choisi.mineur, avecCode: choisi.avecCode, plafond: choisi.plafondJour ? String(choisi.plafondJour).replace('.', ',') : '' }); aller('modifier') }}>
-          Modifier prénom, mineur, plafond
+          {tr("Modifier prénom, mineur, plafond")}
         </Button>
-        <Button variant="secondary" block onClick={() => { setModeCode('changer'); aller('code1') }}>{choisi.avecCode ? 'Changer son code' : 'Définir un code'}</Button>
+        <Button variant="secondary" block onClick={() => { setModeCode('changer'); aller('code1') }}>{choisi.avecCode ? tr("Changer son code") : tr("Définir un code")}</Button>
         {choisi.avecCode && peutSansCode && (
-          <Button variant="secondary" block loading={busy} onClick={() => envoyer({ action: 'bracelet-code', numero: choisi.numero, code: null }, 'Code retiré', 'detail')}>Retirer le code</Button>
+          <Button variant="secondary" block loading={busy} onClick={() => envoyer({ action: 'bracelet-code', numero: choisi.numero, code: null }, tr("Code retiré"), 'detail')}>{tr("Retirer le code")}</Button>
         )}
-        <Button variant="secondary" block icon={Lock} onClick={() => aller('bloquer')}>Perdu : bloquer ce bracelet</Button>
+        <Button variant="secondary" block icon={Lock} onClick={() => aller('bloquer')}>{tr("Perdu : bloquer ce bracelet")}</Button>
       </>) : (<>
         <p className={s.err}>{resumeBracelet(choisi)}.</p>
-        <p className="nv-mu">Prenez un nouveau bracelet à l'entrée ou au guichet, puis reliez-le ici.</p>
+        <p className="nv-mu">{tr("Prenez un nouveau bracelet à l'entrée ou au guichet, puis reliez-le ici.")}</p>
       </>)}
-      <Button variant="secondary" block onClick={() => aller('liste')}>Retour à mes bracelets</Button>
+      <Button variant="secondary" block onClick={() => aller('liste')}>{tr("Retour à mes bracelets")}</Button>
     </>)
   } else {
     corps = (<>
       {(bracelets || []).length === 0 ? (
-        <p className="nv-mu">Si un téléphone est déchargé, ou pour un enfant sans téléphone : payez à la borne avec un bracelet relié à ce compte. Prenez des bracelets à l'entrée ou au guichet.</p>
+        <p className="nv-mu">{tr("Si un téléphone est déchargé, ou pour un enfant sans téléphone : payez à la borne avec un bracelet relié à ce compte. Prenez des bracelets à l'entrée ou au guichet.")}</p>
       ) : (
-        <p className="nv-mu">Ils paient tous sur votre solde{solde ? ` de ${solde}` : ''}. Jusqu'à {MAX_BRACELETS} bracelets.</p>
+        <p className="nv-mu">{tr("Ils paient tous sur votre solde")}{solde ? tr(" de {solde}", { solde: solde }) : ''}{tr(". Jusqu'à")} {MAX_BRACELETS} {tr("bracelets.")}</p>
       )}
       {(bracelets || []).map(b => (
         <div key={b.numero} className={s.ligne}>
           <button type="button" className={`nv-press ${s.ligneBtn}`} onClick={() => { setNumero(b.numero); aller('detail') }}
-            aria-label={`${nomBracelet(b)} : voir le détail`}>
+            aria-label={tr("{v} : voir le détail", { v: nomBracelet(b) })}>
             <span className={s.ic} aria-hidden="true" style={b.statut !== 'actif' ? { opacity: 0.55 } : undefined}><Watch size={20} /></span>
             <span className={s.txt}>
               <span className={s.nomLigne}><b>{nomBracelet(b)}</b>
-                {b.mineur && <Badge tone="warning">Mineur</Badge>}
-                {b.statut !== 'actif' && <Badge tone="danger">Bloqué</Badge>}
+                {b.mineur && <Badge tone="warning">{tr("Mineur")}</Badge>}
+                {b.statut !== 'actif' && <Badge tone="danger">{tr("Bloqué")}</Badge>}
               </span>
               <span className="nv-mu">{resumeBracelet(b)}</span>
             </span>
           </button>
           {b.statut === 'actif' && (aBloquer === b.numero ? (
-            <span className={s.confirme} role="group" aria-label={`Bloquer ${nomBracelet(b)} ?`}>
-              <span className="nv-mu">Bloquer {nomBracelet(b)} ?</span>
-              <Button size="sm" variant="danger" loading={busy} onClick={async () => { if (await envoyer({ action: 'bracelet-bloquer', numero: b.numero }, `${nomBracelet(b)} : bracelet bloqué`)) setABloquer('') }}>Confirmer</Button>
-              <Button size="sm" variant="secondary" disabled={busy} onClick={() => setABloquer('')}>Annuler</Button>
+            <span className={s.confirme} role="group" aria-label={tr("Bloquer {v} ?", { v: nomBracelet(b) })}>
+              <span className="nv-mu">{tr("Bloquer")} {nomBracelet(b)} ?</span>
+              <Button size="sm" variant="danger" loading={busy} onClick={async () => { if (await envoyer({ action: 'bracelet-bloquer', numero: b.numero }, tr("{v} : bracelet bloqué", { v: nomBracelet(b) }))) setABloquer('') }}>{tr("Confirmer")}</Button>
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => setABloquer('')}>{tr("Annuler")}</Button>
             </span>
           ) : (
-            <button type="button" className={`nv-press ${s.bloquer}`} onClick={() => { setErr(''); setABloquer(b.numero) }} aria-label={`Bloquer ${nomBracelet(b)}`}>
-              <Lock size={14} aria-hidden="true" />Bloquer
+            <button type="button" className={`nv-press ${s.bloquer}`} onClick={() => { setErr(''); setABloquer(b.numero) }} aria-label={tr("Bloquer {v}", { v: nomBracelet(b) })}>
+              <Lock size={14} aria-hidden="true" />{tr("Bloquer")}
             </button>
           ))}
         </div>
       ))}
       {actifs.length < MAX_BRACELETS
-        ? <Button block icon={Plus} onClick={() => { setNumero(''); setABloquer(''); aller('scan') }}>{(bracelets || []).length ? 'Ajouter un bracelet' : 'Relier un bracelet'}</Button>
-        : <p className="nv-mu">{MAX_BRACELETS} bracelets au plus : bloquez-en un pour en relier un autre.</p>}
+        ? <Button block icon={Plus} onClick={() => { setNumero(''); setABloquer(''); aller('scan') }}>{(bracelets || []).length ? tr("Ajouter un bracelet") : tr("Relier un bracelet")}</Button>
+        : <p className="nv-mu">{MAX_BRACELETS} {tr("bracelets au plus : bloquez-en un pour en relier un autre.")}</p>}
       {(bracelets || []).length > 0 && (
-        <p className={`nv-mu ${s.petit}`}>Vous répondez des paiements faits avec vos bracelets : avec un code, s'il a été donné ; sans code, jusqu'au plafond du jour, tant que le bracelet n'est pas bloqué ici.</p>
+        <p className={`nv-mu ${s.petit}`}>{tr("Vous répondez des paiements faits avec vos bracelets : avec un code, s'il a été donné ; sans code, jusqu'au plafond du jour, tant que le bracelet n'est pas bloqué ici.")}</p>
       )}
       {(bracelets || []).length > 0 && (
         // Conditions générales, article « Les bracelets » (validé le 28/11/2026, site Fest'Ylla)
         <a className={s.lienConditions} href={CONDITIONS_BRACELETS} target="_blank" rel="noopener noreferrer">
-          Conditions des bracelets <ExternalLink size={14} aria-hidden="true" />
+          {tr("Conditions des bracelets")} <ExternalLink size={14} aria-hidden="true" />
         </a>
       )}
     </>)
   }
 
   return (
-    <section className={`nv-glass ${s.carte}`} aria-label="Mes bracelets">
-      {vue === 'liste' && <b>Mes bracelets</b>}
+    <section className={`nv-glass ${s.carte}`} aria-label={tr("Mes bracelets")}>
+      {vue === 'liste' && <b>{tr("Mes bracelets")}</b>}
       {err && <p className={s.err} role="alert">{err}</p>}
       {corps}
     </section>

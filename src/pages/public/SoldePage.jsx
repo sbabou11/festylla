@@ -16,7 +16,7 @@ import {
   Wallet, Clock, Bookmark, CalendarDays, UtensilsCrossed,
   Plus, Minus, Undo2, ShoppingBag, ChevronRight, ChevronLeft, Mic, KeyRound, CreditCard, Lock, CheckCircle2, ArrowLeft, Globe, Banknote, Heart, UserRound,
   QrCode, MoreHorizontal, Euro, X, Check, Delete, ArrowLeftRight, Moon, Watch,
-  SlidersHorizontal, Leaf, Sprout, BadgeCheck, Info,
+  SlidersHorizontal, Leaf, Sprout, BadgeCheck, Info, Languages,
 } from 'lucide-react'
 import { REGIMES, regimesDe, passeFiltres, nbFiltres, lireFiltres, garderFiltres, MENTION_INDICATIVE } from '../../menu/regimes'
 import { ALLERGENES_UE, labelAllergene } from '../../utils/allergenes'
@@ -58,6 +58,8 @@ import { APP_FULL_LABEL } from '../../utils/buildInfo'
 import CheckUpdateButton from '../../components/CheckUpdateButton'
 import useRetourFerme from '../../hooks/useRetourFerme'
 import { remonter, garderPlace, remettrePlace } from '../../utils/placePage'
+import { tr, LANGUE, locale, lireLangue, garderLangue } from '../../i18n/spectateur'
+const gl = () => (LANGUE.code === 'en' ? 'labelEn' : 'label')
 
 const PAGE_SIZE = 15
 
@@ -80,11 +82,11 @@ const TX_LOOK = {
 const txLook = (type) => TX_LOOK[type] || { icon: Wallet, tone: 'brand', sign: '' }
 
 const RESA_STATUS = {
-  ready:      { label: 'Prête',          tone: 'success' },
-  processing: { label: 'En préparation', tone: 'brand'   },
-  pending:    { label: 'En attente',     tone: 'warning' },
-  collected:  { label: 'Retirée',        tone: 'neutral' },
-  cancelled:  { label: 'Annulée',        tone: 'danger'  },
+  ready:      { get label() { return tr('Prête') },          tone: 'success' },
+  processing: { get label() { return tr('En préparation') }, tone: 'brand'   },
+  pending:    { get label() { return tr('En attente') },     tone: 'warning' },
+  collected:  { get label() { return tr('Retirée') },        tone: 'neutral' },
+  cancelled:  { get label() { return tr('Annulée') },        tone: 'danger'  },
 }
 
 // Son de notification (Web Audio API)
@@ -106,9 +108,9 @@ function playNotifSound() {
 // En mode démo, aucun compte n'est lu et rien n'est écrit dans Firestore.
 // Codes de commande en ligne (lot 4)
 const CODE_STATUS = {
-  en_attente: { label: 'À taper sur la borne', tone: 'warning' },
-  utilise:    { label: 'Tickets imprimés',     tone: 'success' },
-  annule:     { label: 'Annulé',               tone: 'neutral' },
+  en_attente: { get label() { return tr('À taper sur la borne') }, tone: 'warning' },
+  utilise:    { get label() { return tr('Tickets imprimés') },     tone: 'success' },
+  annule:     { get label() { return tr('Annulé') },               tone: 'neutral' },
 }
 
 export default function SoldePage({ demo = null }) {
@@ -142,6 +144,12 @@ export default function SoldePage({ demo = null }) {
   // Session expirée (20/11/2026) : la base a refusé de répondre à une écoute du compte
   const [sessionExpiree, setSessionExpiree] = useState(false)
   const [codeTried, setCodeTried]     = useState(false)
+  // Langue (amélioration 6, 29/11/2026) : anglais seulement si l'admin le propose ; choix gardé sur
+  // ce téléphone, langue du téléphone à la première ouverture
+  const [anglais, setAnglais]         = useState(!!demo?.anglais)
+  const [langue, setLangueBrute]      = useState(lireLangue)
+  const setLangue = (l) => { setLangueBrute(l); garderLangue(l) }
+  LANGUE.code = anglais ? langue : 'fr'
   const [tab, setTab]                 = useState(() => (params.get('recharge') || params.get('annule') ? 'recharger' : 'accueil'))
   const [qtys, setQtys]               = useState({})
   const [resaLoading, setResaLoading] = useState(false)
@@ -285,7 +293,7 @@ export default function SoldePage({ demo = null }) {
         if (s.staff && id === urlId && urlKey) { setChoixEquipe({ id }); setLoading(false); return }
       }
       const snap = await getDocs(query(specCol(db), where('id','==',id)))
-      if (snap.empty) { setErr('Aucun compte trouvé pour : ' + id); setLoading(false); return }
+      if (snap.empty) { setErr(tr('Aucun compte trouvé pour : {id}', { id })); setLoading(false); return }
       const d = snap.docs[0]
       setSpec(d.data()); setSpecDocId(d.id); setLoading(false)
       setSessionExpiree(false)   // le compte s'est rouvert : le bandeau disparaît (20/11/2026)
@@ -318,7 +326,7 @@ export default function SoldePage({ demo = null }) {
         : () => {}
 
       unsubsRef.current = [unsubSpec, unsubTx, unsubResa, unsubCodes, unsubDemandes]
-    } catch { setErr('Erreur de connexion.'); setLoading(false) }
+    } catch { setErr(tr("Erreur de connexion.")); setLoading(false) }
   }
 
   useEffect(() => { if (urlId) findSpec(urlId) }, [urlId, eventId])
@@ -334,7 +342,7 @@ export default function SoldePage({ demo = null }) {
     const id = choixEquipe?.id
     setChoixEquipe(null)
     try { await auth.signOut() } catch { /* déjà fermée */ }
-    toast.info("Session équipe fermée dans ce navigateur : reconnectez-vous pour y revenir.")
+    toast.info(tr("Session équipe fermée dans ce navigateur : reconnectez-vous pour y revenir."))
     if (id) findSpec(id)
   }
   // Sans numéro dans l'adresse (identifiant tapé à la main, retour de Stripe…) : on rouvre le compte
@@ -385,7 +393,7 @@ export default function SoldePage({ demo = null }) {
   useEffect(() => {
     if (demo || !eventId) return
     return onSnapshot(doc(db, 'events', eventId, 'settings', 'global'),
-      snap => setScannerEnPanne(snap.data()?.scannerEnPanne === true), () => {})
+      snap => { setScannerEnPanne(snap.data()?.scannerEnPanne === true); if (!demo) setAnglais(snap.data()?.anglais === true) }, () => {})
   }, [eventId])
   useEffect(() => {
     if (!scannerEnPanne || !spec?.id) { setSecours(null); return }
@@ -467,19 +475,19 @@ export default function SoldePage({ demo = null }) {
 
   const boutonFiltres = (
     <button type="button" className={clsx('nv-pill nv-press', sp.btnFiltres)} onClick={() => setFiltresOuvert(true)} aria-haspopup="dialog"
-      aria-label={`Filtres alimentaires${nbF ? `, ${nbF} actif${nbF > 1 ? 's' : ''}` : ''}`}>
-      <SlidersHorizontal size={18} aria-hidden="true" /> Filtres{nbF > 0 && <b className={sp.nbFiltres}>{nbF}</b>}
+      aria-label={tr("Filtres alimentaires{v}", { v: nbF ? `, ${nbF} actif${nbF > 1 ? 's' : ''}` : '' })}>
+      <SlidersHorizontal size={18} aria-hidden="true" /> {tr("Filtres")}{nbF > 0 && <b className={sp.nbFiltres}>{nbF}</b>}
     </button>
   )
   const etiquettesFiltres = (<>
     {REGIMES.filter(g => filtres.regimes.includes(g.code)).map(g => (
-      <button key={g.code} type="button" className={clsx(sp.chipFiltre, sp.chipRegime)} onClick={() => basculeRegime(g.code)} aria-label={`Retirer le filtre ${g.label}`}>
-        {g.label} <X size={14} aria-hidden="true" />
+      <button key={g.code} type="button" className={clsx(sp.chipFiltre, sp.chipRegime)} onClick={() => basculeRegime(g.code)} aria-label={tr("Retirer le filtre {label}", { label: g[gl()] })}>
+        {g[gl()]} <X size={14} aria-hidden="true" />
       </button>
     ))}
     {filtres.sans.map(code => (
-      <button key={code} type="button" className={sp.chipFiltre} onClick={() => retirerSans(code)} aria-label={`Retirer le filtre sans ${labelAllergene(code)}`}>
-        Sans {labelAllergene(code).toLowerCase()} <X size={14} aria-hidden="true" />
+      <button key={code} type="button" className={sp.chipFiltre} onClick={() => retirerSans(code)} aria-label={tr("Retirer le filtre sans {v}", { v: labelAllergene(code, LANGUE.code) })}>
+        {tr("Sans")} {labelAllergene(code, LANGUE.code).toLowerCase()} <X size={14} aria-hidden="true" />
       </button>
     ))}
   </>)
@@ -489,7 +497,7 @@ export default function SoldePage({ demo = null }) {
   // le solde l'est à la borne, au prix de la carte, quand les tickets sortent.
   const doResa = async () => {
     if (!spec || !cartItems.length) return
-    if ((spec.solde || 0) < cartTotal) { setResaErr(`Solde insuffisant : il vous manque ${fmt(cartTotal - (spec.solde || 0))} (solde ${fmt(spec.solde || 0)}).`); return }
+    if ((spec.solde || 0) < cartTotal) { setResaErr(tr("Solde insuffisant : il vous manque {v} (solde {v2}).", { v: fmt(cartTotal - (spec.solde || 0)), v2: fmt(spec.solde || 0) })); return }
     if (demo) {
       const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0')
       setCodes(c => [...c, { code, origine: 'en-ligne', statut: 'en_attente', items: cartItems.map(i => ({ nom: i.nom, qty: i.qty, prixUnit: i.prix })), total: cartTotal, timestamp: new Date().toISOString(), ...(pourBracelet ? { pourNumero: pourBracelet.numero, pourPrenom: pourBracelet.prenom || '' } : {}) }])
@@ -503,7 +511,7 @@ export default function SoldePage({ demo = null }) {
         pour: pourBracelet ? { numero: pourBracelet.numero, prenom: pourBracelet.prenom || '' } : null,
       }, eventId)
       setResaDone(r); setQtys({})
-    } catch (e) { setResaErr(friendlyError(e, "La commande n'a pas été enregistrée.")) }
+    } catch (e) { setResaErr(friendlyError(e, tr("La commande n'a pas été enregistrée."))) }
     finally { setResaLoading(false) }
   }
 
@@ -511,13 +519,13 @@ export default function SoldePage({ demo = null }) {
   const montantChoisi = autreMontant !== '' ? Math.round((parseFloat(String(autreMontant).replace(',', '.')) || 0) * 100) : montantRecharge
   const montantOk = Number.isInteger(montantChoisi) && montantChoisi >= 500 && montantChoisi <= 20000
   const allerPayer = async () => {
-    if (!montantOk) { setRechargeErr('Choisissez un montant entre 5 € et 200 €.'); return }
-    if (demo) { setRechargeErr('Aperçu : le paiement Stripe ne s\'ouvre pas ici.'); return }
+    if (!montantOk) { setRechargeErr(tr("Choisissez un montant entre 5 € et 200 €.")); return }
+    if (demo) { setRechargeErr(tr("Aperçu : le paiement Stripe ne s'ouvre pas ici.")); return }
     setRechargeBusy(true); setRechargeErr('')
     try {
       const r = await apiFetch('/api/paiement', { body: { action: 'creer', ev: eventId, montant: montantChoisi, retour: soldeUrl(eventId, spec.id, '') } })   // numéro sans la clé : la clé ne part pas chez Stripe ; le téléphone la retient
       window.location.href = r.url
-    } catch (e) { setRechargeErr(friendlyError(e, 'Le paiement en ligne est indisponible pour le moment.')); setRechargeBusy(false) }
+    } catch (e) { setRechargeErr(friendlyError(e, tr("Le paiement en ligne est indisponible pour le moment."))); setRechargeBusy(false) }
   }
   const quitterRecharge = () => {
     // Retire ?recharge / ?annule de l'adresse pour ne pas réafficher la confirmation
@@ -540,18 +548,18 @@ export default function SoldePage({ demo = null }) {
     try {
       if (demo) {
         const p = planRemb
-        setDemandes(d => [{ id: 'demo', statut: p.sumup + p.especes > 0 ? 'en_attente' : 'rembourse', total: p.total, timestamp: new Date().toISOString(), date: nowStr(), heure: new Date().toLocaleTimeString('fr-FR'),
+        setDemandes(d => [{ id: 'demo', statut: p.sumup + p.especes > 0 ? 'en_attente' : 'rembourse', total: p.total, timestamp: new Date().toISOString(), date: nowStr(), heure: new Date().toLocaleTimeString(locale()),
           stripe: { montant: p.stripeTotal, statut: p.stripeTotal ? 'rembourse' : 'sans', rendu: p.stripeTotal },
           sumup: { montant: p.sumup, statut: p.sumup ? 'a_traiter' : 'sans' }, especes: { montant: p.especes, statut: p.especes ? 'a_traiter' : 'sans' } }, ...d])
         return
       }
       await apiFetch('/api/paiement', { body: { action: 'rembourser', ev: eventId } })
-    } catch (e) { setRembErr(friendlyError(e, 'La demande n\'a pas pu être envoyée. Réessayez.')) }
+    } catch (e) { setRembErr(friendlyError(e, tr("La demande n'a pas pu être envoyée. Réessayez."))) }
     finally { setRembBusy(false) }
   }
   // ── Date limite de remboursement et don à l'ONG Ylla (20/11/2026) ──
   const limiteRemb = limiteRemboursement(eventMeta)
-  const limiteTxt = limiteRemb ? new Date(limiteRemb).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''
+  const limiteTxt = limiteRemb ? new Date(limiteRemb).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''
   const rembClos = delaiDepasse(eventMeta)
   const soldeDon = spec?.solde || 0
   const donSaisi = donChoix != null ? donChoix : Math.round((parseFloat(String(donAutre).replace(',', '.')) || 0) * 100)
@@ -569,12 +577,12 @@ export default function SoldePage({ demo = null }) {
       if (demo) {
         r = { montant: donMontant, solde: soldeDon - donMontant }
         setSpec(x => ({ ...x, solde: r.solde }))
-        setTxs(l => [{ type: 'don', label: "Don à l'ONG Ylla", montant: donMontant, date: nowStr(), heure: new Date().toLocaleTimeString('fr-FR'), createdAt: { seconds: Math.floor(Date.now() / 1000) } }, ...l])
+        setTxs(l => [{ type: 'don', label: "Don à l'ONG Ylla", montant: donMontant, date: nowStr(), heure: new Date().toLocaleTimeString(locale()), createdAt: { seconds: Math.floor(Date.now() / 1000) } }, ...l])
       } else {
         r = await apiFetch('/api/paiement', { body: { action: 'don', ev: eventId, montant: donMontant } })
       }
       setDonOpen(false); setDonFait(r); window.scrollTo(0, 0)
-    } catch (e) { setDonErr(friendlyError(e, "Le don n'a pas été enregistré. Réessayez.")) }
+    } catch (e) { setDonErr(friendlyError(e, tr("Le don n'a pas été enregistré. Réessayez."))) }
     finally { setDonBusy(false) }
   }
 
@@ -584,7 +592,7 @@ export default function SoldePage({ demo = null }) {
     try {
       if (demo) { setDemandes(d => d.map(x => x.id === demandeEnCours.id ? { ...x, statut: 'annule', sumup: { ...x.sumup, statut: x.sumup.statut === 'a_traiter' ? 'annule' : x.sumup.statut }, especes: { ...x.especes, statut: x.especes.statut === 'a_traiter' ? 'annule' : x.especes.statut } } : x)); return }
       await apiFetch('/api/paiement', { body: { action: 'annulerDemande', ev: eventId, id: demandeEnCours.id } })
-    } catch (e) { setRembErr(friendlyError(e, 'L\'annulation n\'a pas pu être faite.')) }
+    } catch (e) { setRembErr(friendlyError(e, tr("L'annulation n'a pas pu être faite."))) }
   }
 
   // Solde insuffisant pour le panier : ce qui manque, et recharge préremplie (au moins 5 €)
@@ -633,7 +641,7 @@ export default function SoldePage({ demo = null }) {
       await addDoc(auditCol, {
         action:'ANNULATION_RESA_SPEC', specId:spec?.id, specNom:spec?.nom, resaId,
         userType:'spectateur', label:`Annulation réservation par ${spec?.nom||'spectateur'}`,
-        date:new Date().toLocaleString('fr-FR'), timestamp:new Date().toISOString(), createdAt:serverTimestamp(),
+        date:new Date().toLocaleString(locale()), timestamp:new Date().toISOString(), createdAt:serverTimestamp(),
       })
     } catch {}
     await addDoc(txCol(db), {
@@ -665,7 +673,7 @@ export default function SoldePage({ demo = null }) {
   const txSlice  = txVues.slice((txPage-1)*PAGE_SIZE, txPage*PAGE_SIZE)
   const bilanVu  = bilanSpec(txVues, { menu, stands: carte.stands || [], jourDe, bracelets: braceletsEtat.bracelets || [] })
   // Filtre par bracelet : dès deux bracelets ; liste déroulante au-delà de 3 choix (règle du 28/11/2026)
-  const choixBr  = (braceletsEtat.bracelets || []).length >= 2 ? [{ numero: '', nom: 'Tous les bracelets' }, ...(braceletsEtat.bracelets || []).map(b => ({ numero: b.numero, nom: nomBracelet(b) }))] : []
+  const choixBr  = (braceletsEtat.bracelets || []).length >= 2 ? [{ numero: '', nom: tr("Tous les bracelets") }, ...(braceletsEtat.bracelets || []).map(b => ({ numero: b.numero, nom: nomBracelet(b) }))] : []
   const choisirBr = (n) => { setFiltreBr(n); setTxPage(1) }
 
   // Pagination mes résa
@@ -782,9 +790,9 @@ export default function SoldePage({ demo = null }) {
 
   const Pagination = ({ page, pages, onChange }) => pages <= 1 ? null : (
     <div className={sp.pager}>
-      <button type="button" className="nv-round nv-press" onClick={() => onChange(Math.max(1, page - 1))} disabled={page === 1} aria-label="Page précédente"><ChevronLeft size={20} aria-hidden="true" /></button>
-      <span>Page {page} sur {pages}</span>
-      <button type="button" className="nv-round nv-press" onClick={() => onChange(Math.min(pages, page + 1))} disabled={page === pages} aria-label="Page suivante"><ChevronRight size={20} aria-hidden="true" /></button>
+      <button type="button" className="nv-round nv-press" onClick={() => onChange(Math.max(1, page - 1))} disabled={page === 1} aria-label={tr("Page précédente")}><ChevronLeft size={20} aria-hidden="true" /></button>
+      <span>{tr("Page")} {page} {tr("sur")} {pages}</span>
+      <button type="button" className="nv-round nv-press" onClick={() => onChange(Math.min(pages, page + 1))} disabled={page === pages} aria-label={tr("Page suivante")}><ChevronRight size={20} aria-hidden="true" /></button>
     </div>
   )
 
@@ -820,11 +828,11 @@ export default function SoldePage({ demo = null }) {
   const depenseJour = (key) => txVues.filter(t => jourDe(t).key === key).reduce((a, t) => a + depenseDe(t), 0)
 
   const NAV = [
-    { id: 'accueil',      label: 'Solde',     icon: Wallet,          match: ['accueil', 'historique', 'recharger', 'rembourser'] },
-    { id: 'reserver',     label: 'Commander', icon: UtensilsCrossed, match: ['reserver'] },
-    { id: 'reservations', label: 'Résas',     icon: Bookmark,        match: ['reservations'], badge: activeResas.length + codesAttente.length },
-    { id: 'programme',    label: 'Programme', icon: CalendarDays,    match: ['programme'], badge: nonLuPlanning },
-    { id: 'compte',       label: 'Compte',    icon: UserRound,       match: ['compte'] },
+    { id: 'accueil',      label: tr("Solde"),     icon: Wallet,          match: ['accueil', 'historique', 'recharger', 'rembourser'] },
+    { id: 'reserver',     label: tr("Commander"), icon: UtensilsCrossed, match: ['reserver'] },
+    { id: 'reservations', label: tr("Résas"),     icon: Bookmark,        match: ['reservations'], badge: activeResas.length + codesAttente.length },
+    { id: 'programme',    label: tr("Programme"), icon: CalendarDays,    match: ['programme'], badge: nonLuPlanning },
+    { id: 'compte',       label: tr("Compte"),    icon: UserRound,       match: ['compte'] },
   ]
   const navIdx = Math.max(0, NAV.findIndex(n => n.match.includes(tab)))
 
@@ -846,7 +854,7 @@ export default function SoldePage({ demo = null }) {
   const boutonsHaut = (avecCloche = true) => (
     <div className={sp.topBtns}>
       {fromArtiste && artisteCreneauId && eventId && (
-        <button type="button" className="nv-round nv-press" title="Retour à mon espace artiste" aria-label="Retour à mon espace artiste"
+        <button type="button" className="nv-round nv-press" title={tr("Retour à mon espace artiste")} aria-label={tr("Retour à mon espace artiste")}
           onClick={() => { window.location.href = '/artiste?ev=' + eventId + '&cr=' + artisteCreneauId }}>
           <Mic size={20} aria-hidden="true" />
         </button>
@@ -866,7 +874,7 @@ export default function SoldePage({ demo = null }) {
   // Barre du haut d'un écran poussé : retour rond, titre centré, bascule du thème
   const barrePoussee = (titre, sousTitre, onBack) => (
     <header className={sp.top}>
-      <button type="button" className="nv-round nv-press" onClick={onBack} aria-label="Retour"><ArrowLeft size={20} aria-hidden="true" /></button>
+      <button type="button" className="nv-round nv-press" onClick={onBack} aria-label={tr("Retour")}><ArrowLeft size={20} aria-hidden="true" /></button>
       <div className={sp.topCenter}>
         {titre && <b>{titre}</b>}
         {sousTitre && <span>{sousTitre}</span>}
@@ -889,30 +897,30 @@ export default function SoldePage({ demo = null }) {
           <header className={sp.top}>
             <span className={sp.logo}><img src="/logo.png" alt="" onError={e => { e.currentTarget.style.display = 'none' }} /></span>
             <div className={sp.topWho}>
-              <b>YllaCash</b>
+              <b>{tr("YllaCash")}</b>
               {eventMeta?.nom && <span>{eventMeta.nom}</span>}
             </div>
             {boutonsHaut(false)}
           </header>
           <section className={clsx(sp.login, 'nv-in')}>
-            <h1 className="nv-title">Mon portefeuille festival</h1>
+            <h1 className="nv-title">{tr("Mon portefeuille festival")}</h1>
             {choixEquipe ? (
               <div className={clsx('nv-card nv-pad', sp.stack)} role="group" aria-labelledby="sp-choix-titre">
-                <b id="sp-choix-titre">Ce navigateur est connecté à l'espace équipe</b>
-                <p className="nv-mu">Vous ouvrez le lien du compte {choixEquipe.id}. Pour l'afficher, la session équipe de ce navigateur se ferme : vous vous reconnecterez ensuite avec votre identifiant.</p>
-                <button type="button" className="nv-btn nv-press" onClick={ouvrirCommeSpectateur}>Ouvrir l'espace du compte {choixEquipe.id}</button>
-                <button type="button" className="nv-btn-sec nv-press" onClick={() => { window.location.href = '/' }}>Rester dans l'espace équipe</button>
+                <b id="sp-choix-titre">{tr("Ce navigateur est connecté à l'espace équipe")}</b>
+                <p className="nv-mu">{tr("Vous ouvrez le lien du compte")} {choixEquipe.id}{tr(". Pour l'afficher, la session équipe de ce navigateur se ferme : vous vous reconnecterez ensuite avec votre identifiant.")}</p>
+                <button type="button" className="nv-btn nv-press" onClick={ouvrirCommeSpectateur}>{tr("Ouvrir l'espace du compte")} {choixEquipe.id}</button>
+                <button type="button" className="nv-btn-sec nv-press" onClick={() => { window.location.href = '/' }}>{tr("Rester dans l'espace équipe")}</button>
               </div>
             ) : loading && lent ? (
               <div className={clsx('nv-card nv-pad', sp.stack)} role="alert">
-                <b>L'ouverture prend trop de temps</b>
-                <p className="nv-mu">La connexion du téléphone est peut-être lente ou coupée. Vérifiez le réseau (ou le Wi-Fi), puis réessayez. Votre argent n'est pas concerné : rien n'a été débité.</p>
-                <button type="button" className="nv-btn nv-press" onClick={() => { setLent(false); setEssai(n => n + 1); findSpec(urlId || inputId.trim().toUpperCase()) }}>Réessayer</button>
-                <button type="button" className="nv-btn-sec nv-press" onClick={() => window.location.reload()}>Recharger la page</button>
+                <b>{tr("L'ouverture prend trop de temps")}</b>
+                <p className="nv-mu">{tr("La connexion du téléphone est peut-être lente ou coupée. Vérifiez le réseau (ou le Wi-Fi), puis réessayez. Votre argent n'est pas concerné : rien n'a été débité.")}</p>
+                <button type="button" className="nv-btn nv-press" onClick={() => { setLent(false); setEssai(n => n + 1); findSpec(urlId || inputId.trim().toUpperCase()) }}>{tr("Réessayer")}</button>
+                <button type="button" className="nv-btn-sec nv-press" onClick={() => window.location.reload()}>{tr("Recharger la page")}</button>
               </div>
             ) : loading
-              ? <p className="nv-mu">Ouverture de votre espace…</p>
-              : <p className="nv-mu">Ouvrez votre espace avec le lien reçu par e-mail avec votre billet. Plus besoin de code : votre QR s'affiche ici et change tout seul.</p>}
+              ? <p className="nv-mu">{tr("Ouverture de votre espace…")}</p>
+              : <p className="nv-mu">{tr("Ouvrez votre espace avec le lien reçu par e-mail avec votre billet. Plus besoin de code : votre QR s'affiche ici et change tout seul.")}</p>}
             {err && <p className={sp.error} role="alert">{err}</p>}
           </section>
         </>)}
@@ -920,9 +928,9 @@ export default function SoldePage({ demo = null }) {
         {spec && (<>
           {/* Session expirée (20/11/2026) : on le dit, et « Réessayer » relance l'ouverture du compte */}
           {sessionExpiree && !demo && (
-            <SessionBanner className={sp.sessionBan} title="Votre espace doit être rouvert" actionLabel="Réessayer"
+            <SessionBanner className={sp.sessionBan} title={tr("Votre espace doit être rouvert")} actionLabel={tr("Réessayer")}
               variant="secondary" loading={loading} onAction={() => findSpec(spec.id)}>
-              Votre session a expiré. Rouvrez votre espace avec le lien reçu par e-mail avec votre billet, ou réessayez.
+              {tr("Votre session a expiré. Rouvrez votre espace avec le lien reçu par e-mail avec votre billet, ou réessayez.")}
             </SessionBanner>
           )}
           {/* « Réessayer » n'a pas abouti : la raison donnée par l'ouverture du compte (20/11/2026) */}
@@ -936,19 +944,19 @@ export default function SoldePage({ demo = null }) {
             <header className={sp.top}>
               <span className={sp.avatar} aria-hidden="true">{initialesSpec}</span>
               <div className={sp.topWho}>
-                <b>Salut {prenom || 'à toi'}</b>
-                <span>{eventMeta?.nom || 'Festival'}</span>
+                <b>{tr("Salut")} {prenom || tr("à toi")}</b>
+                <span>{eventMeta?.nom || tr("Festival")}</span>
               </div>
               {boutonsHaut()}
             </header>
 
-            <section ref={heroRef} className={sp.hero} aria-label="Mon solde">
+            <section ref={heroRef} className={sp.hero} aria-label={tr("Mon solde")}>
               {/* Toucher le solde ouvre son détail (23/11/2026, maquette validée) */}
               <button type="button" className={clsx(sp.heroBtn, 'nv-press')} onClick={() => setCarteOuverte('solde')}
-                aria-label={`Mon solde : ${fmt(spec.solde || 0)}. Voir le détail`} aria-haspopup="dialog">
-                <span className={sp.heroLab}>Mon solde</span>
+                aria-label={tr("Mon solde : {v}. Voir le détail", { v: fmt(spec.solde || 0) })} aria-haspopup="dialog">
+                <span className={sp.heroLab}>{tr("Mon solde")}</span>
                 <span className={clsx('nv-big', sp.heroBig)}><AnimatedNumber value={spec.solde || 0} format={montantGros} /></span>
-                <span className={sp.chip}><Wallet size={16} aria-hidden="true" />{eventMeta?.nom ? `${eventMeta.nom} · ` : ''}Compte {spec.id}</span>
+                <span className={sp.chip}><Wallet size={16} aria-hidden="true" />{eventMeta?.nom ? `${eventMeta.nom} · ` : ''}{tr("Compte")} {spec.id}</span>
               </button>
             </section>
             {/* Quoi de neuf (24/11/2026) : une fois par mise en ligne et par téléphone */}
@@ -957,19 +965,19 @@ export default function SoldePage({ demo = null }) {
             <div className={clsx('nv-acts', sp.acts)}>
               {!billetAnnule && (
                 <button type="button" className="nv-act nv-press" onClick={() => { setRechargeErr(''); go('recharger') }}>
-                  <i><Plus size={24} aria-hidden="true" /></i>Recharger
+                  <i><Plus size={24} aria-hidden="true" /></i>{tr("Recharger")}
                 </button>
               )}
               {qrDataUrl && !billetAnnule && (
                 <button type="button" className="nv-act nv-press" onClick={openQr}>
-                  <i><QrCode size={24} aria-hidden="true" /></i>Payer
+                  <i><QrCode size={24} aria-hidden="true" /></i>{tr("Payer")}
                 </button>
               )}
               <button type="button" className="nv-act nv-press" onClick={() => go('reserver')}>
-                <i><UtensilsCrossed size={24} aria-hidden="true" /></i>Commander
+                <i><UtensilsCrossed size={24} aria-hidden="true" /></i>{tr("Commander")}
               </button>
               <button type="button" className="nv-act nv-press" onClick={() => setPlusOpen(true)} aria-haspopup="dialog">
-                <i><MoreHorizontal size={24} aria-hidden="true" /></i>Plus
+                <i><MoreHorizontal size={24} aria-hidden="true" /></i>{tr("Plus")}
               </button>
             </div>
 
@@ -977,25 +985,25 @@ export default function SoldePage({ demo = null }) {
               {/* Accès rapide aux bracelets (28/11/2026) : juste sous les actions, dès qu'un bracelet est relié */}
               <CarteBraceletsAccueil bracelets={braceletsEtat.bracelets} onOpen={() => go('bracelets')} />
               {/* QR de paiement tournant (20/11/2026) dans une carte de verre */}
-              <section className={clsx('nv-glass nv-pad', sp.qrCard)} aria-label="Mon QR de paiement">
+              <section className={clsx('nv-glass nv-pad', sp.qrCard)} aria-label={tr("Mon QR de paiement")}>
                 {billetAnnule ? (
-                  <p className={sp.qrTxt}><b>Billet annulé</b><span>Ce compte ne permet plus de payer.</span></p>
+                  <p className={sp.qrTxt}><b>{tr("Billet annulé")}</b><span>{tr("Ce compte ne permet plus de payer.")}</span></p>
                 ) : qrDataUrl ? (<>
                   <div className={sp.qrRow}>
-                    <button type="button" className={clsx(sp.qrBox, 'nv-press')} onClick={openQr} aria-label="Agrandir mon QR code de paiement">
+                    <button type="button" className={clsx(sp.qrBox, 'nv-press')} onClick={openQr} aria-label={tr("Agrandir mon QR code de paiement")}>
                       <img src={qrDataUrl} alt="" />
                     </button>
                     <p className={sp.qrTxt}>
-                      <b>Mon QR de paiement</b>
-                      <span>Montrez-le au stand pour payer · nouveau dans {qrReste} s</span>
+                      <b>{tr("Mon QR de paiement")}</b>
+                      <span>{tr("Montrez-le au stand pour payer · nouveau dans")} {qrReste} s</span>
                     </p>
                   </div>
                   <span className={sp.bar} aria-hidden="true"><i style={{ width: `${Math.round(qrReste / 30 * 100)}%` }} /></span>
                 </>) : (
-                  <p className={sp.qrTxt}><b>Mon QR de paiement</b><span>Pour afficher votre QR de paiement, rouvrez votre espace avec le lien reçu par e-mail.</span></p>
+                  <p className={sp.qrTxt}><b>{tr("Mon QR de paiement")}</b><span>{tr("Pour afficher votre QR de paiement, rouvrez votre espace avec le lien reçu par e-mail.")}</span></p>
                 )}
                 {secours && !billetAnnule && (
-                  <span className={sp.secours}>Scanner en panne ? Tapez ce code à la borne : <b>{secours.code}</b></span>
+                  <span className={sp.secours}>{tr("Scanner en panne ? Tapez ce code à la borne :")} <b>{secours.code}</b></span>
                 )}
               </section>
 
@@ -1003,30 +1011,30 @@ export default function SoldePage({ demo = null }) {
                 <section key={r.id} className="nv-glass nv-pad">
                   {/* Toucher la carte ouvre le détail de la commande ; « Voir ma commande » reste (23/11/2026) */}
                   <button type="button" className={clsx(sp.readyHead, sp.rowBtn, 'nv-press')} onClick={() => setCmdOuverte({ c: r, statut: RESA_STATUS.ready })}
-                    aria-label={`Détail de la commande ${r.code}, prête`} aria-haspopup="dialog">
+                    aria-label={tr("Détail de la commande {code}, prête", { code: r.code })} aria-haspopup="dialog">
                     <span className={clsx('nv-ic', sp.opBg, sp.op_credit)}><ShoppingBag size={20} aria-hidden="true" /></span>
                     <span className={sp.qrTxt}>
-                      <b>Votre commande est prête</b>
-                      <span>#{r.code}{(r.items || []).length ? ` · ${(r.items || []).map(i => `${i.qty > 1 ? `${i.qty} ` : ''}${i.nom}`).join(', ')}` : ''} · {fmt(r.total || 0)} · à retirer au stand</span>
+                      <b>{tr("Votre commande est prête")}</b>
+                      <span>#{r.code}{(r.items || []).length ? ` · ${(r.items || []).map(i => `${i.qty > 1 ? `${i.qty} ` : ''}${i.nom}`).join(', ')}` : ''} · {fmt(r.total || 0)} {tr("· à retirer au stand")}</span>
                     </span>
                     <ChevronRight size={20} className={sp.chev} aria-hidden="true" />
                   </button>
-                  <button type="button" className={clsx('nv-btn nv-press', sp.mt16)} onClick={() => go('reservations')}>Voir ma commande</button>
+                  <button type="button" className={clsx('nv-btn nv-press', sp.mt16)} onClick={() => go('reservations')}>{tr("Voir ma commande")}</button>
                 </section>
               ))}
 
               {billetAnnule && (
-                <p className={sp.info}>Votre billet a été annulé. Ce compte ne peut plus être rechargé ni servir à payer.{(spec.solde || 0) > 0 ? ' Votre solde vous reste dû : demandez-en le remboursement.' : ''}</p>
+                <p className={sp.info}>{tr("Votre billet a été annulé. Ce compte ne peut plus être rechargé ni servir à payer.")}{(spec.solde || 0) > 0 ? tr(" Votre solde vous reste dû : demandez-en le remboursement.") : ''}</p>
               )}
 
-              <section className="nv-glass nv-padx" aria-label="Dernières opérations">
+              <section className="nv-glass nv-padx" aria-label={tr("Dernières opérations")}>
                 {txs.length === 0 ? (
                   sessionExpiree && !demo
-                    ? <Empty icon={Wallet} title="Opérations non chargées">Elles réapparaîtront dès que votre espace sera rouvert.</Empty>
-                    : <Empty icon={Wallet} title="Aucune opération pour l'instant">Vos recharges et achats apparaîtront ici.</Empty>
+                    ? <Empty icon={Wallet} title={tr("Opérations non chargées")}>{tr("Elles réapparaîtront dès que votre espace sera rouvert.")}</Empty>
+                    : <Empty icon={Wallet} title={tr("Aucune opération pour l'instant")}>{tr("Vos recharges et achats apparaîtront ici.")}</Empty>
                 ) : (<>
                   {txTriees.slice(0, 3).map((t, i) => ligneOp(t, i, true))}
-                  {txTotal > 0 && <button type="button" className={clsx(sp.seeAll, 'nv-press')} onClick={() => go('historique')}>Tout voir</button>}
+                  {txTotal > 0 && <button type="button" className={clsx(sp.seeAll, 'nv-press')} onClick={() => go('historique')}>{tr("Tout voir")}</button>}
                 </>)}
               </section>
 
@@ -1036,8 +1044,8 @@ export default function SoldePage({ demo = null }) {
                   <button type="button" className="nv-row nv-press" onClick={() => { setRembErr(''); go('rembourser') }}>
                     <span className="nv-ic neutre"><Euro size={20} aria-hidden="true" /></span>
                     <span className="nv-rt">
-                      <b>{demandeEnCours ? 'Suivre ma demande de remboursement' : 'Me faire rembourser mon solde'}</b>
-                      {limiteTxt && !rembClos && <span>Possible jusqu'au {limiteTxt}</span>}
+                      <b>{demandeEnCours ? tr("Suivre ma demande de remboursement") : tr("Me faire rembourser mon solde")}</b>
+                      {limiteTxt && !rembClos && <span>{tr("Possible jusqu'au")} {limiteTxt}</span>}
                     </span>
                     <ChevronRight size={20} className={sp.chev} aria-hidden="true" />
                   </button>
@@ -1051,22 +1059,22 @@ export default function SoldePage({ demo = null }) {
             <header className={clsx(sp.top, sp.topEnd)}>{boutonsHaut()}</header>
             <div className={sp.profil}>
               <span className={clsx(sp.avatar, sp.avatarXl)} aria-hidden="true">{initialesSpec}</span>
-              <h1 className={sp.profilNom}>{spec.nom || 'Mon compte'}</h1>
-              <p className="nv-mu">Compte {spec.id}{eventMeta?.nom ? ` · ${eventMeta.nom}` : ''}</p>
+              <h1 className={sp.profilNom}>{spec.nom || tr("Mon compte")}</h1>
+              <p className="nv-mu">{tr("Compte")} {spec.id}{eventMeta?.nom ? ` · ${eventMeta.nom}` : ''}</p>
             </div>
             <div className={clsx(sp.stack, 'nv-st')}>
-              <section className="nv-glass nv-padx" aria-label="Mon argent">
+              <section className="nv-glass nv-padx" aria-label={tr("Mon argent")}>
                 <button type="button" className="nv-row nv-press" onClick={() => go('historique')}>
                   <span className="nv-ic neutre"><Clock size={20} aria-hidden="true" /></span>
-                  <span className="nv-rt"><b>Tout l'historique</b><span>{txTotal} opération{txTotal > 1 ? 's' : ''}</span></span>
+                  <span className="nv-rt"><b>{tr("Tout l'historique")}</b><span>{tr(txTotal > 1 ? '{n} opérations' : '{n} opération', { n: txTotal })}</span></span>
                   <ChevronRight size={20} className={sp.chev} aria-hidden="true" />
                 </button>
                 {peutRembourser && (
                   <button type="button" className="nv-row nv-press" onClick={() => { setRembErr(''); go('rembourser') }}>
                     <span className="nv-ic neutre"><Euro size={20} aria-hidden="true" /></span>
                     <span className="nv-rt">
-                      <b>{demandeEnCours ? 'Suivre ma demande de remboursement' : 'Me faire rembourser'}</b>
-                      {limiteTxt && !rembClos && <span>Possible jusqu'au {limiteTxt}</span>}
+                      <b>{demandeEnCours ? tr("Suivre ma demande de remboursement") : tr("Me faire rembourser")}</b>
+                      {limiteTxt && !rembClos && <span>{tr("Possible jusqu'au")} {limiteTxt}</span>}
                     </span>
                     <ChevronRight size={20} className={sp.chev} aria-hidden="true" />
                   </button>
@@ -1074,39 +1082,54 @@ export default function SoldePage({ demo = null }) {
                 {peutDonner && (
                   <button type="button" className="nv-row nv-press" onClick={() => { setRembErr(''); go('rembourser') }}>
                     <span className={clsx('nv-ic', sp.opBg, sp.op_don)}><Heart size={20} aria-hidden="true" /></span>
-                    <span className="nv-rt"><b>Donner à l'ONG Ylla</b><span>Lutte contre le cancer du sein</span></span>
+                    <span className="nv-rt"><b>{tr("Donner à l'ONG Ylla")}</b><span>{tr("Lutte contre le cancer du sein")}</span></span>
                     <ChevronRight size={20} className={sp.chev} aria-hidden="true" />
                   </button>
                 )}
               </section>
-              <section className="nv-glass nv-padx" aria-label="Mes bracelets">
+              <section className="nv-glass nv-padx" aria-label={tr("Mes bracelets")}>
                 <button type="button" className="nv-row nv-press" onClick={() => go('bracelets')}>
                   <span className="nv-ic neutre"><Watch size={20} aria-hidden="true" /></span>
-                  <span className="nv-rt"><b>Mes bracelets</b><span>{(() => {
+                  <span className="nv-rt"><b>{tr("Mes bracelets")}</b><span>{(() => {
                     const n = (braceletsEtat.bracelets || []).filter(b => b.statut === 'actif').length
-                    return n ? `${n} relié${n > 1 ? 's' : ''} à ce compte` : 'Payer sans téléphone, pour vous ou vos enfants'
+                    return n ? tr(n > 1 ? '{n} reliés à ce compte' : '{n} relié à ce compte', { n }) : tr('Payer sans téléphone, pour vous ou vos enfants')
                   })()}</span></span>
                   <ChevronRight size={20} className={sp.chev} aria-hidden="true" />
                 </button>
               </section>
-              <section className="nv-glass nv-padx" aria-label="Mon compte">
+              <section className="nv-glass nv-padx" aria-label={tr("Mon compte")}>
                 <button type="button" className="nv-row nv-press" onClick={logoutSpec}>
                   <span className="nv-ic neutre"><ArrowLeftRight size={20} aria-hidden="true" /></span>
-                  <span className="nv-rt"><b>Changer de compte</b><span>Ce compte se rouvrira avec son lien</span></span>
+                  <span className="nv-rt"><b>{tr("Changer de compte")}</b><span>{tr("Ce compte se rouvrira avec son lien")}</span></span>
                   <ChevronRight size={20} className={sp.chev} aria-hidden="true" />
                 </button>
                 <div className="nv-row">
                   <span className="nv-ic neutre"><Moon size={20} aria-hidden="true" /></span>
-                  <span className="nv-rt"><b>Thème clair ou sombre</b><span>Touchez le bouton pour changer</span></span>
+                  <span className="nv-rt"><b>{tr("Thème clair ou sombre")}</b><span>{tr("Touchez le bouton pour changer")}</span></span>
                   <ThemeToggle style={rond} />
                 </div>
+                {anglais && (
+                  <div className="nv-row">
+                    <span className="nv-ic neutre"><Languages size={20} aria-hidden="true" /></span>
+                    <span className="nv-rt"><b>{tr("Langue")}</b><span>{tr("Gardée sur ce téléphone")}</span></span>
+                    <select className={sp.langue} value={LANGUE.code} onChange={e => setLangue(e.target.value)} aria-label={tr("Langue")}>
+                      <option value="fr" lang="fr">Français</option>
+                      <option value="en" lang="en">English</option>
+                    </select>
+                  </div>
+                )}
               </section>
+              {LANGUE.code === 'en' && (
+                <p className={clsx('nv-mu', sp.cguEn)}>
+                  Terms of use: <a href="https://festylla.com/conditions-yllacash/" target="_blank" rel="noopener noreferrer">read them in French</a>. The French version is the one that applies.
+                </p>
+              )}
             </div>
           </>)}
 
           {/* ── MES BRACELETS (28/11/2026) ── */}
           {tab === 'bracelets' && (<>
-            {barrePoussee('Mes bracelets', null, () => go('accueil'))}
+            {barrePoussee(tr("Mes bracelets"), null, () => go('accueil'))}
             <div className={clsx(sp.stack, 'nv-st')}>
               <MesBracelets solde={fmt(spec.solde || 0)} etat={braceletsEtat} />
             </div>
@@ -1114,42 +1137,42 @@ export default function SoldePage({ demo = null }) {
 
           {/* ── HISTORIQUE ── */}
           {tab === 'historique' && (<>
-            {barrePoussee('Historique', null, () => go('accueil'))}
+            {barrePoussee(tr("Historique"), null, () => go('accueil'))}
             <div className={sp.histHead}>
               <div className={clsx('nv-big', sp.histBig)}><AnimatedNumber value={spec.solde || 0} format={montantGros} /></div>
-              <div className="nv-mu">Solde actuel</div>
+              <div className="nv-mu">{tr("Solde actuel")}</div>
             </div>
             {choixBr.length > 0 && (choixBr.length > 3 ? (
               <label className={sp.filtreBr}>
-                <span className={sp.pourLab}>Bracelet</span>
+                <span className={sp.pourLab}>{tr("Bracelet")}</span>
                 <select className={sp.pourSelect} value={filtreBr} onChange={e => choisirBr(e.target.value)}>
                   {choixBr.map(c => <option key={c.numero || 'tous'} value={c.numero}>{c.nom}</option>)}
                 </select>
               </label>
             ) : (
-              <div className="nv-pills" role="group" aria-label="Bracelet">
-                {choixBr.map(c => <button key={c.numero || 'tous'} type="button" className="nv-pill nv-press" aria-pressed={filtreBr === c.numero} onClick={() => choisirBr(c.numero)}>{c.numero ? c.nom : 'Tous'}</button>)}
+              <div className="nv-pills" role="group" aria-label={tr("Bracelet")}>
+                {choixBr.map(c => <button key={c.numero || 'tous'} type="button" className="nv-pill nv-press" aria-pressed={filtreBr === c.numero} onClick={() => choisirBr(c.numero)}>{c.numero ? c.nom : tr("Tous")}</button>)}
               </div>
             ))}
             {/* Totaux : toucher ouvre le détail du solde (23/11/2026) */}
             <button type="button" className={clsx('nv-card nv-pad nv-press', sp.cardBtn, sp.totals)} onClick={() => setCarteOuverte('solde')}
-              aria-label="Totaux depuis l'ouverture. Voir le détail du solde" aria-haspopup="dialog">
+              aria-label={tr("Totaux depuis l'ouverture. Voir le détail du solde")} aria-haspopup="dialog">
               {filtreBr
-                ? <span>Dépensé par {nomBracelet((braceletsEtat.bracelets || []).find(b => b.numero === filtreBr) || { numero: filtreBr })}<b>{fmt(bilanVu.depense)}</b></span>
-                : <><span>Rechargé<b className="nv-pos">{fmt(totalRecharge)}</b></span>
-                  <span>Dépensé<b>{fmt(totalDepense)}</b></span></>}
-              {!filtreBr && totalRembourse > 0 && <span>Remboursé<b>{fmt(totalRembourse)}</b></span>}
-              {!filtreBr && totalDonne > 0 && <span>Donné<b>{fmt(totalDonne)}</b></span>}
+                ? <span>{tr("Dépensé par")} {nomBracelet((braceletsEtat.bracelets || []).find(b => b.numero === filtreBr) || { numero: filtreBr })}<b>{fmt(bilanVu.depense)}</b></span>
+                : <><span>{tr("Rechargé")}<b className="nv-pos">{fmt(totalRecharge)}</b></span>
+                  <span>{tr("Dépensé")}<b>{fmt(totalDepense)}</b></span></>}
+              {!filtreBr && totalRembourse > 0 && <span>{tr("Remboursé")}<b>{fmt(totalRembourse)}</b></span>}
+              {!filtreBr && totalDonne > 0 && <span>{tr("Donné")}<b>{fmt(totalDonne)}</b></span>}
             </button>
-            <div className={clsx('nv-pills', sp.pillsTop)} role="group" aria-label="Affichage">
-              <button type="button" className="nv-pill nv-press" aria-pressed={!chartMode} onClick={() => setChartMode(false)}>Liste</button>
-              <button type="button" className="nv-pill nv-press" aria-pressed={chartMode} onClick={() => setChartMode(true)}>Bilan</button>
+            <div className={clsx('nv-pills', sp.pillsTop)} role="group" aria-label={tr("Affichage")}>
+              <button type="button" className="nv-pill nv-press" aria-pressed={!chartMode} onClick={() => setChartMode(false)}>{tr("Liste")}</button>
+              <button type="button" className="nv-pill nv-press" aria-pressed={chartMode} onClick={() => setChartMode(true)}>{tr("Bilan")}</button>
             </div>
             {txTotal === 0 ? (
               <div className="nv-card nv-pad">
                 {sessionExpiree && !demo
-                  ? <Empty icon={Clock} title="Opérations non chargées">Elles réapparaîtront dès que votre espace sera rouvert.</Empty>
-                  : <Empty icon={Clock} title="Aucune opération pour l'instant">Vos recharges et achats apparaîtront ici.</Empty>}
+                  ? <Empty icon={Clock} title={tr("Opérations non chargées")}>{tr("Elles réapparaîtront dès que votre espace sera rouvert.")}</Empty>
+                  : <Empty icon={Clock} title={tr("Aucune opération pour l'instant")}>{tr("Vos recharges et achats apparaîtront ici.")}</Empty>}
               </div>
             ) : chartMode ? (
               <BilanHistorique bilan={bilanVu} fmt={fmt} tous={!filtreBr} bracelets={braceletsEtat.bracelets || []} />
@@ -1157,7 +1180,7 @@ export default function SoldePage({ demo = null }) {
               <div className="nv-st">
                 {joursHisto.map(j => (
                   <section key={j.key} aria-label={j.label}>
-                    <div className="nv-sec"><h2>{j.label}</h2><span>{depenseJour(j.key) > 0 ? `Dépensé ${fmt(depenseJour(j.key))}` : ''}</span></div>
+                    <div className="nv-sec"><h2>{j.label}</h2><span>{depenseJour(j.key) > 0 ? tr("Dépensé {v}", { v: fmt(depenseJour(j.key)) }) : ''}</span></div>
                     <div className="nv-card nv-padx">{j.txs.map((t, i) => ligneOp(t, i, false))}</div>
                   </section>
                 ))}
@@ -1168,87 +1191,87 @@ export default function SoldePage({ demo = null }) {
 
           {/* ── REMBOURSER LE SOLDE (20/11/2026) ── */}
           {tab === 'rembourser' && (<>
-            {barrePoussee(donFait ? 'Merci' : 'Remboursement', `Solde : ${fmt(spec.solde || 0)}`, () => go('accueil'))}
+            {barrePoussee(donFait ? tr("Merci") : tr("Remboursement"), tr("Solde : {v}", { v: fmt(spec.solde || 0) }), () => go('accueil'))}
             <div className={clsx(sp.stack, 'nv-st')}>
               {donFait ? (
                 <section className={clsx('nv-card nv-pad', sp.done)}>
                   <span className={clsx(sp.doneIcon, sp.opBg, sp.op_don)}><Heart size={28} aria-hidden="true" /></span>
-                  <h2>Merci {prenom} !</h2>
+                  <h2>{tr("Merci")} {prenom} !</h2>
                   <b className={clsx('nv-big', sp.montantDone)}>{fmt(donFait.montant)}</b>
-                  <p>donnés à l'ONG Ylla pour la lutte contre le cancer du sein.</p>
-                  <p>Solde restant : <b>{fmt(spec.solde || 0)}</b></p>
-                  <p className="nv-mu">Le don apparaît dans votre historique.</p>
-                  <button type="button" className="nv-btn nv-press" onClick={() => go('accueil')}>Retour au solde</button>
+                  <p>{tr("donnés à l'ONG Ylla pour la lutte contre le cancer du sein.")}</p>
+                  <p>{tr("Solde restant :")} <b>{fmt(spec.solde || 0)}</b></p>
+                  <p className="nv-mu">{tr("Le don apparaît dans votre historique.")}</p>
+                  <button type="button" className="nv-btn nv-press" onClick={() => go('accueil')}>{tr("Retour au solde")}</button>
                 </section>
               ) : rembClos ? (
                 <section className="nv-card nv-pad">
-                  <h2 className={sp.cardTitle}>Remboursement</h2>
-                  <p className={sp.info}>Le remboursement était possible jusqu'au {limiteTxt}. Passé cette date, les soldes non réclamés sont reversés à l'ONG Ylla, pour la lutte contre le cancer du sein.</p>
+                  <h2 className={sp.cardTitle}>{tr("Remboursement")}</h2>
+                  <p className={sp.info}>{tr("Le remboursement était possible jusqu'au")} {limiteTxt}{tr(". Passé cette date, les soldes non réclamés sont reversés à l'ONG Ylla, pour la lutte contre le cancer du sein.")}</p>
                 </section>
               ) : demandeVue ? (
                 <section className={clsx('nv-card nv-pad', sp.cardStack)}>
                   {/* Toucher l'en-tête ouvre le détail de la demande (23/11/2026) ; les actions restent dessous */}
                   <button type="button" className={clsx(sp.rowBtn, sp.cardStack, 'nv-press')} onClick={() => setCarteOuverte('demande')}
-                    aria-label="Voir le détail de ma demande de remboursement" aria-haspopup="dialog">
+                    aria-label={tr("Voir le détail de ma demande de remboursement")} aria-haspopup="dialog">
                     <span className={sp.rembHead}>
-                      <span className={sp.cardTitle} role="heading" aria-level={2}>Ma demande</span>
+                      <span className={sp.cardTitle} role="heading" aria-level={2}>{tr("Ma demande")}</span>
                       <Badge tone={DEMANDE_STATUT[demandeVue.statut]?.tone || 'neutral'}>{DEMANDE_STATUT[demandeVue.statut]?.label || '—'}</Badge>
                     </span>
-                    <span className="nv-mu">{fmt(demandeVue.total || 0)} · demandée le {String(demandeVue.date || '').slice(0, 5)} à {String(demandeVue.heure || '').slice(0, 5)}</span>
+                    <span className="nv-mu">{fmt(demandeVue.total || 0)} {tr("· demandée le")} {String(demandeVue.date || '').slice(0, 5)} {tr("à")} {String(demandeVue.heure || '').slice(0, 5)}</span>
                   </button>
                   <div className={sp.rembLines}>
                     {demandeVue.stripe?.statut !== 'sans' && (
-                      <RembLigne kind="enligne" titre="Carte du paiement en ligne" montant={demandeVue.stripe.rendu ?? demandeVue.stripe.montant}
+                      <RembLigne kind="enligne" titre={tr("Carte du paiement en ligne")} montant={demandeVue.stripe.rendu ?? demandeVue.stripe.montant}
                         etat={{ rembourse: ['success', 'Remboursé · 5 à 10 jours'], partiel: ['warning', 'Remboursé en partie'], echec: ['danger', 'Refusé par la banque'], en_cours: ['warning', 'En cours'] }[demandeVue.stripe.statut]} />
                     )}
                     {demandeVue.sumup?.statut !== 'sans' && (
-                      <RembLigne kind="sumup" titre="Carte utilisée à la billetterie" montant={demandeVue.sumup.rendu ?? demandeVue.sumup.montant} etat={ETAT_PART[demandeVue.sumup.statut]} />
+                      <RembLigne kind="sumup" titre={tr("Carte utilisée à la billetterie")} montant={demandeVue.sumup.rendu ?? demandeVue.sumup.montant} etat={ETAT_PART[demandeVue.sumup.statut]} />
                     )}
                     {demandeVue.especes?.statut !== 'sans' && (
-                      <RembLigne kind="especes" titre="Espèces" montant={demandeVue.especes.rendu ?? demandeVue.especes.montant} etat={ETAT_PART[demandeVue.especes.statut]} />
+                      <RembLigne kind="especes" titre={tr("Espèces")} montant={demandeVue.especes.rendu ?? demandeVue.especes.montant} etat={ETAT_PART[demandeVue.especes.statut]} />
                     )}
                   </div>
                   {demandeVue.statut === 'en_attente' && (
-                    <p className={sp.rembInfo}><b>Solde restant : {fmt(spec.solde || 0)}.</b> Présentez votre QR à la billetterie pour la suite. Vous pouvez encore dépenser votre solde d'ici là.</p>
+                    <p className={sp.rembInfo}><b>{tr("Solde restant :")} {fmt(spec.solde || 0)}.</b> {tr("Présentez votre QR à la billetterie pour la suite. Vous pouvez encore dépenser votre solde d'ici là.")}</p>
                   )}
                   {demandeVue.stripe?.statut === 'echec' && (
-                    <p className={sp.error} role="alert">La banque a refusé le remboursement sur la carte : le montant est revenu sur votre solde. Présentez-vous à la billetterie.</p>
+                    <p className={sp.error} role="alert">{tr("La banque a refusé le remboursement sur la carte : le montant est revenu sur votre solde. Présentez-vous à la billetterie.")}</p>
                   )}
                   {rembErr && <p className={sp.error} role="alert">{rembErr}</p>}
                   {demandeVue.statut === 'en_attente'
-                    ? <button type="button" className="nv-btn-sec nv-press" onClick={annulerDemande}>Annuler la partie billetterie</button>
-                    : (spec.solde || 0) > 0 && <button type="button" className="nv-btn-sec nv-press" onClick={() => setDemandes(d => d.map(x => x.id === demandeVue.id ? { ...x, timestamp: '' } : x))}>Nouvelle demande</button>}
+                    ? <button type="button" className="nv-btn-sec nv-press" onClick={annulerDemande}>{tr("Annuler la partie billetterie")}</button>
+                    : (spec.solde || 0) > 0 && <button type="button" className="nv-btn-sec nv-press" onClick={() => setDemandes(d => d.map(x => x.id === demandeVue.id ? { ...x, timestamp: '' } : x))}>{tr("Nouvelle demande")}</button>}
                 </section>
               ) : planRemb && planRemb.total > 0 ? (
                 <section className={clsx('nv-card nv-pad', sp.cardStack)}>
-                  <span className="nv-mu">Solde restant</span>
+                  <span className="nv-mu">{tr("Solde restant")}</span>
                   <b className={clsx('nv-big', sp.rembBig)}>{montantGros(planRemb.total)}</b>
                   <div className={sp.rembLines}>
-                    {planRemb.stripeTotal > 0 && <RembLigne kind="enligne" titre="Rechargé en ligne" sous="remboursé tout de suite sur votre carte" montant={planRemb.stripeTotal} />}
-                    {planRemb.sumup > 0 && <RembLigne kind="sumup" titre="Carte à la billetterie" sous="remboursé par la billetterie" montant={planRemb.sumup} />}
-                    {planRemb.especes > 0 && <RembLigne kind="especes" titre="Espèces" sous="à reprendre à la billetterie" montant={planRemb.especes} />}
+                    {planRemb.stripeTotal > 0 && <RembLigne kind="enligne" titre={tr("Rechargé en ligne")} sous={tr("remboursé tout de suite sur votre carte")} montant={planRemb.stripeTotal} />}
+                    {planRemb.sumup > 0 && <RembLigne kind="sumup" titre={tr("Carte à la billetterie")} sous={tr("remboursé par la billetterie")} montant={planRemb.sumup} />}
+                    {planRemb.especes > 0 && <RembLigne kind="especes" titre={tr("Espèces")} sous={tr("à reprendre à la billetterie")} montant={planRemb.especes} />}
                   </div>
                   {rembErr && <p className={sp.error} role="alert">{rembErr}</p>}
                   <HoldButton tone="coral" block duration={3000} disabled={rembBusy} onConfirm={demanderRemboursement}
-                    fillingLabel="Gardez appuyé…" doneLabel="Demande envoyée" hint="Gardez le doigt appuyé 3 secondes pour confirmer">
-                    Me faire rembourser {fmt(planRemb.total)}
+                    fillingLabel={tr("Gardez appuyé…")} doneLabel={tr("Demande envoyée")} hint={tr("Gardez le doigt appuyé 3 secondes pour confirmer")}>
+                    {tr("Me faire rembourser")} {fmt(planRemb.total)}
                   </HoldButton>
-                  <p className={clsx('nv-mu', sp.center)}>Gardez le doigt appuyé 3 secondes pour confirmer</p>
-                  <p className={clsx('nv-mu', sp.center)}>Aucun frais. Relâcher avant la fin n'envoie rien.</p>
-                  {limiteTxt && <p className={clsx('nv-mu', sp.center)}>Remboursement possible jusqu'au {limiteTxt}.</p>}
+                  <p className={clsx('nv-mu', sp.center)}>{tr("Gardez le doigt appuyé 3 secondes pour confirmer")}</p>
+                  <p className={clsx('nv-mu', sp.center)}>{tr("Aucun frais. Relâcher avant la fin n'envoie rien.")}</p>
+                  {limiteTxt && <p className={clsx('nv-mu', sp.center)}>{tr("Remboursement possible jusqu'au")} {limiteTxt}.</p>}
                 </section>
               ) : (
-                <div className="nv-card nv-pad"><Empty icon={Wallet} title="Rien à rembourser">Votre solde est à zéro.</Empty></div>
+                <div className="nv-card nv-pad"><Empty icon={Wallet} title={tr("Rien à rembourser")}>{tr("Votre solde est à zéro.")}</Empty></div>
               )}
               {/* Don à l'ONG Ylla : proposé tant qu'aucune demande n'attend la billetterie */}
               {!donFait && peutDonner && (
                 <section className={clsx('nv-card nv-pad', sp.cardStack)}>
                   <div className={sp.readyHead}>
                     <span className={clsx('nv-ic', sp.opBg, sp.op_don)}><Heart size={20} aria-hidden="true" /></span>
-                    <p className={sp.qrTxt}><b>Faire un don</b><span>Offrez tout ou partie de votre solde à l'ONG Ylla, engagée contre le cancer du sein.</span></p>
+                    <p className={sp.qrTxt}><b>{tr("Faire un don")}</b><span>{tr("Offrez tout ou partie de votre solde à l'ONG Ylla, engagée contre le cancer du sein.")}</span></p>
                   </div>
-                  <button type="button" className="nv-btn-sec nv-press" onClick={ouvrirDon}><Heart size={18} aria-hidden="true" /> Donner à l'ONG Ylla</button>
-                  {limiteTxt && <p className={clsx('nv-mu', sp.center)}>Après le {limiteTxt}, un solde non réclamé est reversé à l'ONG Ylla.</p>}
+                  <button type="button" className="nv-btn-sec nv-press" onClick={ouvrirDon}><Heart size={18} aria-hidden="true" /> {tr("Donner à l'ONG Ylla")}</button>
+                  {limiteTxt && <p className={clsx('nv-mu', sp.center)}>{tr("Après le")} {limiteTxt}{tr(", un solde non réclamé est reversé à l'ONG Ylla.")}</p>}
                 </section>
               )}
             </div>
@@ -1257,47 +1280,47 @@ export default function SoldePage({ demo = null }) {
           {/* ── RECHARGER (Stripe) ── */}
           {tab === 'recharger' && (
             retourStripe.session ? (<>
-              {barrePoussee('Recharge', null, quitterRecharge)}
+              {barrePoussee(tr("Recharge"), null, quitterRecharge)}
               <section className={clsx('nv-card nv-pad', sp.done)}>
                 {rechargeRecue ? (<>
                   <span className={clsx(sp.doneIcon, sp.opBg, sp.op_credit)}><CheckCircle2 size={28} aria-hidden="true" /></span>
-                  <h2>Solde rechargé</h2>
+                  <h2>{tr("Solde rechargé")}</h2>
                   <b className={clsx('nv-big nv-pos', sp.montantDone)}>+{fmt(rechargeRecue.montant || 0)}</b>
-                  <p>Nouveau solde : <b>{fmt(spec.solde || 0)}</b></p>
-                  <p className="nv-mu">Stripe vous envoie le reçu à l'adresse e-mail saisie lors du paiement.</p>
+                  <p>{tr("Nouveau solde :")} <b>{fmt(spec.solde || 0)}</b></p>
+                  <p className="nv-mu">{tr("Stripe vous envoie le reçu à l'adresse e-mail saisie lors du paiement.")}</p>
                 </>) : (<>
                   <span className={clsx(sp.doneIcon, sp.opBg, sp.op_resa)}><Clock size={28} aria-hidden="true" /></span>
-                  <h2>Paiement en cours de vérification</h2>
-                  <p>Votre solde sera crédité dès que Stripe confirme le paiement, même si vous fermez cette page.</p>
+                  <h2>{tr("Paiement en cours de vérification")}</h2>
+                  <p>{tr("Votre solde sera crédité dès que Stripe confirme le paiement, même si vous fermez cette page.")}</p>
                 </>)}
                 <div className={sp.doneActions}>
-                  <button type="button" className="nv-btn nv-press" onClick={() => { quitterRecharge(); go('reserver') }}>Commander</button>
-                  <button type="button" className="nv-btn-sec nv-press" onClick={quitterRecharge}>Retour au solde</button>
+                  <button type="button" className="nv-btn nv-press" onClick={() => { quitterRecharge(); go('reserver') }}>{tr("Commander")}</button>
+                  <button type="button" className="nv-btn-sec nv-press" onClick={quitterRecharge}>{tr("Retour au solde")}</button>
                 </div>
               </section>
             </>) : (<>
-              {barrePoussee('Recharger', `Solde : ${fmt(spec.solde || 0)}`, quitterRecharge)}
-              {retourStripe.annule && <p className={sp.info}>Paiement annulé : rien n'a été débité.</p>}
+              {barrePoussee(tr("Recharger"), tr("Solde : {v}", { v: fmt(spec.solde || 0) }), quitterRecharge)}
+              {retourStripe.annule && <p className={sp.info}>{tr("Paiement annulé : rien n'a été débité.")}</p>}
               <div className={sp.amtIn} aria-live="polite">
                 <span className={clsx('nv-big', sp.amtBig)}>{saisieRecharge || '0'} €</span><span className={sp.cur} aria-hidden="true" />
               </div>
               {rechargeErr && <p className={sp.amtErr} role="alert">{rechargeErr}</p>}
               <p className={clsx('nv-mu', sp.center)}>
-                {montantOk ? `Sans frais · nouveau solde ${fmt((spec.solde || 0) + montantChoisi)}` : 'Sans frais · de 5 € à 200 €'}
+                {montantOk ? tr("Sans frais · nouveau solde {v}", { v: fmt((spec.solde || 0) + montantChoisi) }) : tr("Sans frais · de 5 € à 200 €")}
               </p>
-              <div className={sp.payChipRow}><span className={sp.chip}><Lock size={16} aria-hidden="true" /> Paiement sécurisé par Stripe</span></div>
-              <div className={clsx('nv-pills', sp.pillsCenter)} role="group" aria-label="Montants rapides">
+              <div className={sp.payChipRow}><span className={sp.chip}><Lock size={16} aria-hidden="true" /> {tr("Paiement sécurisé par Stripe")}</span></div>
+              <div className={clsx('nv-pills', sp.pillsCenter)} role="group" aria-label={tr("Montants rapides")}>
                 {[1000, 2000, 5000].map(m => (
                   <button key={m} type="button" className="nv-pill nv-press" aria-pressed={montantChoisi === m}
                     onClick={() => { setMontantRecharge(m); setAutreMontant(''); setRechargeErr('') }}>{m / 100} €</button>
                 ))}
               </div>
               <button type="button" className={clsx('nv-btn nv-press', sp.mt16)} onClick={allerPayer} disabled={rechargeBusy} aria-busy={rechargeBusy}>
-                {rechargeBusy ? 'Ouverture du paiement…' : <><Lock size={18} aria-hidden="true" /> Payer {montantChoisi > 0 ? fmt(montantChoisi) : '0 €'} en sécurité</>}
+                {rechargeBusy ? tr("Ouverture du paiement…") : <><Lock size={18} aria-hidden="true" /> {tr("Payer")} {montantChoisi > 0 ? fmt(montantChoisi) : '0 €'} {tr("en sécurité")}</>}
               </button>
-              <div className={sp.keys} role="group" aria-label="Clavier du montant">
+              <div className={sp.keys} role="group" aria-label={tr("Clavier du montant")}>
                 {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k, i) => k ? (
-                  <button key={k} type="button" className={clsx(sp.key, 'nv-press')} onClick={() => toucheRecharge(k)} aria-label={k === 'del' ? 'Effacer' : undefined}>
+                  <button key={k} type="button" className={clsx(sp.key, 'nv-press')} onClick={() => toucheRecharge(k)} aria-label={k === 'del' ? tr("Effacer") : undefined}>
                     {k === 'del' ? <Delete size={26} aria-hidden="true" /> : k}
                   </button>
                 ) : <span key={'v' + i} />)}
@@ -1307,30 +1330,29 @@ export default function SoldePage({ demo = null }) {
 
           {/* ── COMMANDER ── */}
           {tab === 'reserver' && (<>
-            {barreOnglet('Commander')}
+            {barreOnglet(tr("Commander"))}
             {resaDone ? (
               <section className={clsx('nv-card nv-pad', sp.done)}>
                 <span className={clsx(sp.doneIcon, sp.opBg, sp.op_credit)}><KeyRound size={28} aria-hidden="true" /></span>
-                <h2>Votre code</h2>
-                <b className={clsx('nv-big', sp.codeBig)} aria-label={`Code ${String(resaDone.code).split('').join(' ')}`}>
+                <h2>{tr("Votre code")}</h2>
+                <b className={clsx('nv-big', sp.codeBig)} aria-label={tr("Code {v}", { v: String(resaDone.code).split('').join(' ') })}>
                   {String(resaDone.code).slice(0, 3)} {String(resaDone.code).slice(3)}
                 </b>
                 <p>{resaDone.pourPrenom
-                  ? `Pour ${resaDone.pourPrenom} : à la borne, son bracelet donne le ticket de commande, sans code ; la commande se retire ensuite au stand. Ce code à 6 chiffres marche aussi (touche « J'ai un code »).`
-                  : "Tapez ce code sur la borne, touche « J'ai un code ». Elle imprime vos tickets."}</p>
+                  ? tr("Pour {pourPrenom} : à la borne, son bracelet donne le ticket de commande, sans code ; la commande se retire ensuite au stand. Ce code à 6 chiffres marche aussi (touche « J'ai un code »).", { pourPrenom: resaDone.pourPrenom })
+                  : tr("Tapez ce code sur la borne, touche « J'ai un code ». Elle imprime vos tickets.")}</p>
                 <p className="nv-mu">
-                  {fmt(resaDone.total)} seront débités de votre solde à la borne, au prix affiché ce jour-là.
-                  Annulable sans frais avant, depuis « Mes résas ».
+                  {fmt(resaDone.total)} {tr("seront débités de votre solde à la borne, au prix affiché ce jour-là. Annulable sans frais avant, depuis « Mes résas ».")}
                 </p>
                 <div className={sp.doneActions}>
-                  <button type="button" className="nv-btn nv-press" onClick={() => { setResaDone(null); go('reservations') }}>Voir mes codes</button>
-                  <button type="button" className="nv-btn-sec nv-press" onClick={() => setResaDone(null)}>Commander autre chose</button>
+                  <button type="button" className="nv-btn nv-press" onClick={() => { setResaDone(null); go('reservations') }}>{tr("Voir mes codes")}</button>
+                  <button type="button" className="nv-btn-sec nv-press" onClick={() => setResaDone(null)}>{tr("Commander autre chose")}</button>
                 </div>
               </section>
             ) : (<>
-              <p className={clsx('nv-mu', sp.lead)}>Commandez ici, puis tapez votre code sur la borne : elle imprime vos tickets et débite votre solde.</p>
+              <p className={clsx('nv-mu', sp.lead)}>{tr("Commandez ici, puis tapez votre code sur la borne : elle imprime vos tickets et débite votre solde.")}</p>
               {showRayons && !avecEtapes && (
-                <div className={clsx('nv-pills', sp.pillsWrap)} role="tablist" aria-label="Rayons">
+                <div className={clsx('nv-pills', sp.pillsWrap)} role="tablist" aria-label={tr("Rayons")}>
                   {org.rayons.map(r => {
                     const Icon = getIcon(r.icon)
                     const on = r.id === rayon?.id
@@ -1347,7 +1369,7 @@ export default function SoldePage({ demo = null }) {
               {rayon && rayon.cats.length > 3 && (
                 <div className={sp.catFiltres}>
                   <label className={sp.filtreBr}>
-                    <span className={sp.pourLab}>Catégorie</span>
+                    <span className={sp.pourLab}>{tr("Catégorie")}</span>
                     <select className={sp.pourSelect} value={cat?.key ?? ''} onChange={e => setCatKey(e.target.value)}>
                       {rayon.cats.map(c => <option key={c.key} value={c.key}>{c.nom}</option>)}
                     </select>
@@ -1356,7 +1378,7 @@ export default function SoldePage({ demo = null }) {
                 </div>
               )}
               {rayon && rayon.cats.length > 1 && rayon.cats.length <= 3 && (
-                <div className={clsx('nv-pills', sp.pillsWrap)} role="group" aria-label="Catégories">
+                <div className={clsx('nv-pills', sp.pillsWrap)} role="group" aria-label={tr("Catégories")}>
                   {rayon.cats.map(c => {
                     const Icon = getIcon(c.icon)
                     const on = c.key === cat?.key
@@ -1381,7 +1403,7 @@ export default function SoldePage({ demo = null }) {
                    ouvre la fiche, « + » ajoute, puis « − » et la quantité apparaissent */}
                 <section className={clsx(sp.menuGrid, sp.mt12, 'nv-st')} aria-label={cat.nom}>
                   {itemsVus.length === 0 && (
-                    <div className={clsx('nv-card nv-pad', sp.filtresVide)}>Aucun article de cette catégorie ne correspond à vos filtres.</div>
+                    <div className={clsx('nv-card nv-pad', sp.filtresVide)}>{tr("Aucun article de cette catégorie ne correspond à vos filtres.")}</div>
                   )}
                   {itemsVus.map(m => {
                     const stock = m.stock || 0
@@ -1391,7 +1413,7 @@ export default function SoldePage({ demo = null }) {
                     return (
                       <div key={m.id} className={clsx(sp.mCard, q > 0 && sp.mCardOn, stock === 0 && sp.mCardOut)}>
                         <button type="button" className={clsx(sp.mOpen, 'nv-press')} onClick={() => setFiche(m)}
-                          aria-label={`Fiche de ${m.nom}, ${fmt(m.prix || 0)}${q ? `, ${q} au panier` : ''}${stock === 0 ? ', en rupture' : ''}`}>
+                          aria-label={tr("Fiche de {nom}, {v}{v2}{v3}", { nom: m.nom, v: fmt(m.prix || 0), v2: q ? tr(', {q} au panier', { q }) : '', v3: stock === 0 ? tr(', en rupture') : '' })}>
                           {photo ? (<>
                             <span className={sp.mBlur} style={{ backgroundImage: `url(${photo})` }} aria-hidden="true" />
                             <img className={sp.mImg} src={photo} alt="" />
@@ -1402,13 +1424,13 @@ export default function SoldePage({ demo = null }) {
                             </span>
                           )}
                           <span className={sp.mShade} aria-hidden="true" />
-                          {stock === 0 && <span className={sp.mTag}>Rupture</span>}
-                          {stock > 0 && stock <= 10 && <span className={clsx(sp.mTag, sp.mTagLow)}>{stock} restant{stock > 1 ? 's' : ''}</span>}
+                          {stock === 0 && <span className={sp.mTag}>{tr("Rupture")}</span>}
+                          {stock > 0 && stock <= 10 && <span className={clsx(sp.mTag, sp.mTagLow)}>{tr(stock > 1 ? '{n} restants' : '{n} restant', { n: stock })}</span>}
                           {q > 0 && <span className={clsx(sp.mQty, 'nv-pop')} key={q}>{q}</span>}
                           {regimesDe(m).length > 0 && (
                             <span className={clsx(sp.mRegimes, q > 0 && sp.mRegimesBas)}>
-                              {regimesDe(m).includes('vegan') ? <span>Végan</span> : regimesDe(m).includes('vege') ? <span>Végé</span> : null}
-                              {regimesDe(m).includes('halal') && <span className={sp.mHalal}>Halal</span>}
+                              {regimesDe(m).includes('vegan') ? <span>{tr("Végan")}</span> : regimesDe(m).includes('vege') ? <span>{tr("Végé")}</span> : null}
+                              {regimesDe(m).includes('halal') && <span className={sp.mHalal}>{tr("Halal")}</span>}
                             </span>
                           )}
                           <span className={sp.mName}>{m.nom}</span>
@@ -1416,10 +1438,10 @@ export default function SoldePage({ demo = null }) {
                         </button>
                         <div className={sp.mActs}>
                           {q > 0 && <>
-                            <button type="button" className={clsx(sp.mBtn, sp.mBtnMoins, 'nv-press')} onClick={() => changeQty(m.id, -1)} aria-label={`Retirer un ${m.nom}`}><Minus size={18} aria-hidden="true" /></button>
+                            <button type="button" className={clsx(sp.mBtn, sp.mBtnMoins, 'nv-press')} onClick={() => changeQty(m.id, -1)} aria-label={tr("Retirer un {nom}", { nom: m.nom })}><Minus size={18} aria-hidden="true" /></button>
                             <b className={sp.mQ} aria-live="polite">{q}</b>
                           </>}
-                          <button type="button" className={clsx(sp.mBtn, 'nv-press')} onClick={() => ajouterArticle(m.id, 1)} disabled={stock === 0 || q >= stock} aria-label={`Ajouter un ${m.nom}`}><Plus size={18} aria-hidden="true" /></button>
+                          <button type="button" className={clsx(sp.mBtn, 'nv-press')} onClick={() => ajouterArticle(m.id, 1)} disabled={stock === 0 || q >= stock} aria-label={tr("Ajouter un {nom}", { nom: m.nom })}><Plus size={18} aria-hidden="true" /></button>
                         </div>
                       </div>
                     )
@@ -1427,14 +1449,14 @@ export default function SoldePage({ demo = null }) {
                 </section>
                 {masques > 0 && (
                   <p className={clsx('nv-mu', sp.filtresMasques)}>
-                    {masques} article{masques > 1 ? 's' : ''} masqué{masques > 1 ? 's' : ''} par vos filtres ·{' '}
-                    <button type="button" className={sp.lienBtn} onClick={() => setFiltres({ regimes: [], sans: [] })}>Tout afficher</button>
+                    {tr(masques > 1 ? '{n} articles masqués par vos filtres' : '{n} article masqué par vos filtres', { n: masques })} ·{' '}
+                    <button type="button" className={sp.lienBtn} onClick={() => setFiltres({ regimes: [], sans: [] })}>{tr("Tout afficher")}</button>
                   </p>
                 )}
-                {nbF > 0 && <p className={clsx('nv-mu', sp.filtresNote)}><Info size={14} aria-hidden="true" /> {MENTION_INDICATIVE}</p>}
+                {nbF > 0 && <p className={clsx('nv-mu', sp.filtresNote)}><Info size={14} aria-hidden="true" /> {tr(MENTION_INDICATIVE)}</p>}
               </>) : (
                 <div className="nv-card nv-pad">
-                  <Empty icon={UtensilsCrossed} title="La carte n'est pas encore disponible">Les plats et boissons apparaîtront ici dès leur mise en ligne.</Empty>
+                  <Empty icon={UtensilsCrossed} title={tr("La carte n'est pas encore disponible")}>{tr("Les plats et boissons apparaîtront ici dès leur mise en ligne.")}</Empty>
                 </div>
               )}
             </>)}
@@ -1442,12 +1464,12 @@ export default function SoldePage({ demo = null }) {
 
           {/* ── MES RÉSAS ── */}
           {tab === 'reservations' && (<>
-            {barreOnglet('Mes commandes')}
-            <p className={clsx('nv-mu', sp.lead)}>{codesEnLigne.length + resaTotal} au total</p>
+            {barreOnglet(tr("Mes commandes"))}
+            <p className={clsx('nv-mu', sp.lead)}>{codesEnLigne.length + resaTotal} {tr("au total")}</p>
             {resaTotal === 0 && codesEnLigne.length === 0 ? (
               <div className="nv-card nv-pad">
-                <Empty icon={Bookmark} title="Aucune réservation" action={<button type="button" className="nv-btn nv-press" onClick={() => go('reserver')}>Commander</button>}>
-                  Vos commandes apparaîtront ici : commandez depuis la carte, récupérez quand c'est prêt.
+                <Empty icon={Bookmark} title={tr("Aucune réservation")} action={<button type="button" className="nv-btn nv-press" onClick={() => go('reserver')}>{tr("Commander")}</button>}>
+                  {tr("Vos commandes apparaîtront ici : commandez depuis la carte, récupérez quand c'est prêt.")}
                 </Empty>
               </div>
             ) : (
@@ -1457,18 +1479,18 @@ export default function SoldePage({ demo = null }) {
                   <section key={c.code} className={clsx('nv-card nv-pad', sp.codeCard)}>
                     {/* Toucher la carte ouvre le détail ; « Annuler » reste à côté, hors du bouton (23/11/2026) */}
                     <button type="button" className={clsx(sp.rowBtn, sp.codeCard, 'nv-press')} onClick={() => setCmdOuverte({ c, statut: CODE_STATUS.en_attente })}
-                      aria-label={`Détail du code ${String(c.code).split('').join(' ')}, à taper sur la borne`} aria-haspopup="dialog">
-                      <span className="nv-mu">À taper sur la borne « J'ai un code »</span>
+                      aria-label={tr("Détail du code {v}, à taper sur la borne", { v: String(c.code).split('').join(' ') })} aria-haspopup="dialog">
+                      <span className="nv-mu">{tr("À taper sur la borne « J'ai un code »")}</span>
                       <b className={clsx('nv-big', sp.codeMid)}>{String(c.code).slice(0, 3)} {String(c.code).slice(3)}</b>
-                      <span className="nv-mu">{(c.items || []).map(i => `${i.qty > 1 ? `${i.qty} ` : ''}${i.nom}`).join(', ')} · {fmt(c.total || 0)} débités à la borne</span>
-                      {c.timestamp && <span className="nv-mu">Commandé le {new Date(c.timestamp).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>}
+                      <span className="nv-mu">{(c.items || []).map(i => `${i.qty > 1 ? `${i.qty} ` : ''}${i.nom}`).join(', ')} · {fmt(c.total || 0)} {tr("débités à la borne")}</span>
+                      {c.timestamp && <span className="nv-mu">{tr("Commandé le")} {new Date(c.timestamp).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>}
                     </button>
-                    <button type="button" className={clsx('nv-btn-sec nv-press', sp.mt12)} onClick={() => setCancelCode(c.code)}>Annuler (sans frais)</button>
+                    <button type="button" className={clsx('nv-btn-sec nv-press', sp.mt12)} onClick={() => setCancelCode(c.code)}>{tr("Annuler (sans frais)")}</button>
                   </section>
                 ))}
                 {(codesEnLigne.length > codesAttente.length || resaTotal > 0) && (
-                  <section aria-label="Autres commandes">
-                    <div className="nv-sec"><h2>{codesAttente.length ? 'Autres commandes' : 'Commandes'}</h2><span>{codesEnLigne.length - codesAttente.length + resaTotal}</span></div>
+                  <section aria-label={tr("Autres commandes")}>
+                    <div className="nv-sec"><h2>{codesAttente.length ? tr("Autres commandes") : tr("Commandes")}</h2><span>{codesEnLigne.length - codesAttente.length + resaTotal}</span></div>
                     <div className="nv-card nv-padx">
                       {codesEnLigne.filter(c => c.statut !== 'en_attente').map(c => {
                         const st = CODE_STATUS[c.statut] || CODE_STATUS.en_attente
@@ -1476,11 +1498,11 @@ export default function SoldePage({ demo = null }) {
                         const Icon = look.icon
                         return (
                           <button type="button" key={c.code} className={clsx('nv-row nv-press', sp.resaRow, sp.rowBtn)} onClick={() => setCmdOuverte({ c, statut: st })}
-                            aria-label={`Détail de la commande ${c.code}, ${st.label}`}>
+                            aria-label={tr("Détail de la commande {code}, {label}", { code: c.code, label: st.label })}>
                             <span className={clsx('nv-ic', sp.opBg, sp[look.cls])}><Icon size={20} aria-hidden="true" /></span>
                             <span className="nv-rt">
                               <b>{String(c.code).slice(0, 3)} {String(c.code).slice(3)} · {(c.items || []).map(i => `${i.qty > 1 ? `${i.qty} ` : ''}${i.nom}`).join(', ')}</b>
-                              <span>{st.label}{c.statut === 'utilise' && c.commandeNumero ? ` · commande n° ${c.commandeNumero}` : ''}{c.timestamp ? ` · ${new Date(c.timestamp).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}</span>
+                              <span>{st.label}{c.statut === 'utilise' && c.commandeNumero ? tr(" · commande n° {commandeNumero}", { commandeNumero: c.commandeNumero }) : ''}{c.timestamp ? ` · ${new Date(c.timestamp).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}</span>
                             </span>
                             <span className={clsx('nv-amt', sp.opAmt)}>{fmt(c.total || 0)}</span>
                           </button>
@@ -1493,16 +1515,16 @@ export default function SoldePage({ demo = null }) {
                         return (
                           <div key={r.id} className={sp.resaBlock}>
                             <button type="button" className={clsx('nv-row nv-press', sp.resaRow, sp.rowBtn)} onClick={() => setCmdOuverte({ c: r, statut: st })}
-                              aria-label={`Détail de la commande ${r.code}, ${st.label}`}>
+                              aria-label={tr("Détail de la commande {code}, {label}", { code: r.code, label: st.label })}>
                               <span className={clsx('nv-ic', sp.opBg, sp[look.cls])}><Icon size={20} aria-hidden="true" /></span>
                               <span className="nv-rt">
                                 <b>#{r.code} · {(r.items || []).map(i => `${i.qty > 1 ? `${i.qty} ` : ''}${i.nom}`).join(', ')}</b>
-                                <span>{st.label}{r.status === 'ready' ? ' · présentez-vous au stand' : ''}{r.date ? ` · ${r.date}` : ''}</span>
+                                <span>{st.label}{r.status === 'ready' ? tr(" · présentez-vous au stand") : ''}{r.date ? ` · ${r.date}` : ''}</span>
                               </span>
                               <span className={clsx('nv-amt', sp.opAmt)}>{fmt(r.total || 0)}</span>
                             </button>
                             {r.status === 'pending' && (
-                              <button type="button" className={clsx('nv-btn-sec nv-press', sp.resaCancel)} onClick={() => setCancelId(r.id)}>Annuler la commande</button>
+                              <button type="button" className={clsx('nv-btn-sec nv-press', sp.resaCancel)} onClick={() => setCancelId(r.id)}>{tr("Annuler la commande")}</button>
                             )}
                           </div>
                         )
@@ -1518,14 +1540,14 @@ export default function SoldePage({ demo = null }) {
 
           {/* ── PROGRAMME ── */}
           {tab === 'programme' && (<>
-            {barreOnglet('Programme')}
+            {barreOnglet(tr("Programme"))}
             <PlanningSpec planning={planningData} eventId={eventId} specId={spec?.id} themeColor={themeColor} />
           </>)}
           </div>
         </>)}
 
         <footer className={sp.footer}>
-          <div>{APP_FULL_LABEL} · Maison Ylla</div>
+          <div>{APP_FULL_LABEL} {tr("· Maison Ylla")}</div>
           <CheckUpdateButton variant="compact"/>
         </footer>
       </main>
@@ -1533,14 +1555,14 @@ export default function SoldePage({ demo = null }) {
       {/* Détail d'une commande (23/11/2026) */}
       <CommandeDetail commande={cmdOuverte?.c || null} statut={cmdOuverte?.statut || null} onClose={() => setCmdOuverte(null)}
         actions={cmdOuverte?.c?.statut === 'en_attente' ? (
-          <button type="button" className="nv-btn-sec nv-press" onClick={() => { const code = cmdOuverte.c.code; setCmdOuverte(null); setCancelCode(code) }}>Annuler (sans frais)</button>
+          <button type="button" className="nv-btn-sec nv-press" onClick={() => { const code = cmdOuverte.c.code; setCmdOuverte(null); setCancelCode(code) }}>{tr("Annuler (sans frais)")}</button>
         ) : null} />
 
       {/* Fiche article (20/11/2026), hors de la liste animée */}
       {fiche && (
-        <ArticleInfoModal item={fiche} qty={qtys[fiche.id] || 0} onClose={() => setFiche(null)}
+        <ArticleInfoModal item={fiche} qty={qtys[fiche.id] || 0} onClose={() => setFiche(null)} langue={LANGUE.code}
           maxAdd={Math.max(0, (fiche.stock || 0) - (qtys[fiche.id] || 0))}
-          raisonBloque={(fiche.stock || 0) === 0 ? 'Épuisé' : 'Stock atteint'}
+          raisonBloque={(fiche.stock || 0) === 0 ? tr("Épuisé") : tr("Stock atteint")}
           onAddQty={(n) => ajouterArticle(fiche.id, n)} />
       )}
 
@@ -1553,37 +1575,37 @@ export default function SoldePage({ demo = null }) {
               <p className={sp.cartErr} role="alert">{resaErr}</p>
               {/* Solde insuffisant (20/11/2026) : recharge en un geste, le panier est conservé */}
               {manque > 0 && !billetAnnule && (<>
-                <button type="button" className="nv-btn nv-press" onClick={rechargerLeManque}><CreditCard size={18} aria-hidden="true" /> Recharger mon solde</button>
-                <span className="nv-mu">Votre panier est conservé. Vous pouvez aussi recharger à la billetterie.</span>
+                <button type="button" className="nv-btn nv-press" onClick={rechargerLeManque}><CreditCard size={18} aria-hidden="true" /> {tr("Recharger mon solde")}</button>
+                <span className="nv-mu">{tr("Votre panier est conservé. Vous pouvez aussi recharger à la billetterie.")}</span>
               </>)}
             </div>
           )}
           <div className={sp.zoneBas}>
             {sugEtape != null && etapes[sugEtape] ? (
               <div className={sp.sugLigne} role="status">
-                <span>✓ Ajouté. {etapes[sugEtape].nom ? `Et avec ça, côté ${etapes[sugEtape].nom.toLowerCase()} ?` : 'Autre chose avec ça ?'}</span>
-                <button type="button" className={clsx('nv-press', sp.sugGo)} onClick={() => allerEtape(sugEtape, true)}>Voir</button>
-                <button type="button" className={clsx('nv-press', sp.sugNo)} aria-label="Pas intéressé" onClick={() => { setRefusEtapes(r => ({ ...r, [sugEtape]: true })); setSugEtape(null) }}><X size={16} aria-hidden="true" /></button>
+                <span>{tr("✓ Ajouté.")} {etapes[sugEtape].nom ? tr("Et avec ça, côté {v} ?", { v: etapes[sugEtape].nom.toLowerCase() }) : tr("Autre chose avec ça ?")}</span>
+                <button type="button" className={clsx('nv-press', sp.sugGo)} onClick={() => allerEtape(sugEtape, true)}>{tr("Voir")}</button>
+                <button type="button" className={clsx('nv-press', sp.sugNo)} aria-label={tr("Pas intéressé")} onClick={() => { setRefusEtapes(r => ({ ...r, [sugEtape]: true })); setSugEtape(null) }}><X size={16} aria-hidden="true" /></button>
               </div>
             ) : avecEtapes && (
               <div className={sp.etapeCarte}>
                 {(() => { const Icon = getIcon(etapes[etapeIdx]?.icon); return <Icon size={18} aria-hidden="true" /> })()}
-                <b>{etapes[etapeIdx]?.nom || 'Autres'}</b>
-                <span className={sp.etapeTraits} role="group" aria-label="Étapes">
+                <b>{etapes[etapeIdx]?.nom || tr("Autres")}</b>
+                <span className={sp.etapeTraits} role="group" aria-label={tr("Étapes")}>
                   {etapes.map((r, i) => (
-                    <button key={r.id || 'autres'} type="button" aria-label={`Étape ${r.nom || 'Autres'}`} aria-current={i === etapeIdx ? 'step' : undefined}
+                    <button key={r.id || 'autres'} type="button" aria-label={tr("Étape {v}", { v: r.nom || tr('Autres') })} aria-current={i === etapeIdx ? 'step' : undefined}
                       className={clsx(i === etapeIdx && sp.traitOn, i !== etapeIdx && etapeRemplie(r, qtys) && sp.traitFait)} onClick={() => allerEtape(i)} />
                   ))}
                 </span>
                 <button type="button" className={clsx('nv-press', sp.etapeSuivant)} onClick={() => allerEtape((etapeIdx + 1) % etapes.length)}>
-                  {etapes[(etapeIdx + 1) % etapes.length]?.nom || 'Autres'} →
+                  {etapes[(etapeIdx + 1) % etapes.length]?.nom || tr("Autres")} →
                 </button>
               </div>
             )}
             {cartItems.length > 0 && <button type="button" className={clsx('nv-btn nv-press', sp.cartBtn)}
               onClick={() => { if (pourOptions.length > 1) { setResaErr(''); setPourOuvert(true) } else doResa() }} disabled={resaLoading} aria-busy={resaLoading}
-              aria-label={`Obtenir mon code, ${cartItems.reduce((a, i) => a + i.qty, 0)} article(s), ${fmt(cartTotal)}`}>
-              {resaLoading ? 'Création du code…' : <>Obtenir mon code · {cartItems.reduce((a, i) => a + i.qty, 0) > 1 ? `${cartItems.reduce((a, i) => a + i.qty, 0)} articles · ` : ''}{fmt(cartTotal)}</>}
+              aria-label={tr("Obtenir mon code, {v} article(s), {v2}", { v: cartItems.reduce((a, i) => a + i.qty, 0), v2: fmt(cartTotal) })}>
+              {resaLoading ? tr("Création du code…") : <>{tr("Obtenir mon code ·")} {cartItems.reduce((a, i) => a + i.qty, 0) > 1 ? tr("{v} articles · ", { v: cartItems.reduce((a, i) => a + i.qty, 0) }) : ''}{fmt(cartTotal)}</>}
             </button>}
           </div>
         </div>
@@ -1594,39 +1616,39 @@ export default function SoldePage({ demo = null }) {
         <div className={sp.scrim} onMouseDown={e => { if (e.target === e.currentTarget) setFiltresOuvert(false) }}>
           <div className={clsx(sp.sheet, 'nv-up')} role="dialog" aria-modal="true" aria-labelledby="filtres-titre">
             <span className={sp.grab} aria-hidden="true" />
-            <h2 id="filtres-titre" className={sp.sheetTitle}>Filtres</h2>
-            <span id="filtres-regime" className={sp.pourLab}>Régime</span>
+            <h2 id="filtres-titre" className={sp.sheetTitle}>{tr("Filtres")}</h2>
+            <span id="filtres-regime" className={sp.pourLab}>{tr("Régime")}</span>
             <div className={clsx('nv-pills', sp.pillsWrap, sp.mt8)} role="group" aria-labelledby="filtres-regime">
               {REGIMES.map(g => {
                 const Icon = ICONES_REGIME[g.code]
                 return (
                   <button key={g.code} type="button" className={clsx('nv-pill nv-press', sp.pillIc)} aria-pressed={filtres.regimes.includes(g.code)} onClick={() => basculeRegime(g.code)}>
-                    <Icon size={18} aria-hidden="true" /> {g.label}
+                    <Icon size={18} aria-hidden="true" /> {g[gl()]}
                   </button>
                 )
               })}
             </div>
             <label className={clsx(sp.filtreBr, sp.mt12)}>
-              <span className={sp.pourLab}>Sans ces allergènes</span>
+              <span className={sp.pourLab}>{tr("Sans ces allergènes")}</span>
               <select className={sp.pourSelect} value="" onChange={e => ajouterSans(e.target.value)}>
-                <option value="">Ajouter un allergène…</option>
-                {ALLERGENES_UE.filter(a => !filtres.sans.includes(a.code)).map(a => <option key={a.code} value={a.code}>{a.label}</option>)}
+                <option value="">{tr("Ajouter un allergène…")}</option>
+                {ALLERGENES_UE.filter(a => !filtres.sans.includes(a.code)).map(a => <option key={a.code} value={a.code}>{labelAllergene(a.code, LANGUE.code)}</option>)}
               </select>
             </label>
             {filtres.sans.length > 0 && (
               <div className={sp.filtresActifs}>
                 {filtres.sans.map(code => (
-                  <button key={code} type="button" className={sp.chipFiltre} onClick={() => retirerSans(code)} aria-label={`Retirer le filtre sans ${labelAllergene(code)}`}>
-                    Sans {labelAllergene(code).toLowerCase()} <X size={14} aria-hidden="true" />
+                  <button key={code} type="button" className={sp.chipFiltre} onClick={() => retirerSans(code)} aria-label={tr("Retirer le filtre sans {v}", { v: labelAllergene(code, LANGUE.code) })}>
+                    {tr("Sans")} {labelAllergene(code, LANGUE.code).toLowerCase()} <X size={14} aria-hidden="true" />
                   </button>
                 ))}
               </div>
             )}
-            <p className="nv-mu">{MENTION_INDICATIVE}<br/>Vos filtres restent sur ce téléphone, ils ne sont envoyés nulle part.</p>
+            <p className="nv-mu">{tr(MENTION_INDICATIVE)}<br/>{tr("Vos filtres restent sur ce téléphone, ils ne sont envoyés nulle part.")}</p>
             <div className={sp.filtresActions}>
-              <button type="button" className="nv-btn-sec nv-press" onClick={() => setFiltres({ regimes: [], sans: [] })} disabled={!nbF}>Tout effacer</button>
+              <button type="button" className="nv-btn-sec nv-press" onClick={() => setFiltres({ regimes: [], sans: [] })} disabled={!nbF}>{tr("Tout effacer")}</button>
               <button type="button" className="nv-btn nv-press" onClick={() => setFiltresOuvert(false)}>
-                {cat ? `Voir ${itemsVus.length} article${itemsVus.length > 1 ? 's' : ''}` : 'Fermer'}
+                {cat ? tr("Voir {length} article{v}", { length: itemsVus.length, v: itemsVus.length > 1 ? 's' : '' }) : tr("Fermer")}
               </button>
             </div>
           </div>
@@ -1638,7 +1660,7 @@ export default function SoldePage({ demo = null }) {
         <div className={sp.scrim} onMouseDown={e => { if (e.target === e.currentTarget && !resaLoading) setPourOuvert(false) }}>
           <div className={clsx(sp.sheet, 'nv-up')} role="dialog" aria-modal="true" aria-labelledby="pour-qui">
             <span className={sp.grab} aria-hidden="true" />
-            <h2 id="pour-qui" className={sp.sheetTitle}>Pour qui ?</h2>
+            <h2 id="pour-qui" className={sp.sheetTitle}>{tr("Pour qui ?")}</h2>
             {pourOptions.length > 3 ? (
               <select className={sp.pourSelect} aria-labelledby="pour-qui" value={pourNumero} onChange={e => setPourChoix(e.target.value)}>
                 {pourOptions.map(b => <option key={b.numero} value={b.numero}>{nomBracelet(b)}</option>)}
@@ -1651,24 +1673,24 @@ export default function SoldePage({ demo = null }) {
               </div>
             )}
             <p className="nv-mu">{pourBracelet && /^moi$/i.test(pourBracelet.prenom || '')
-              ? 'À la borne, votre bracelet donne le ticket, sans code ; la commande se retire ensuite au stand.'
-              : `À la borne, le bracelet de ${pourBracelet?.prenom || 'ce porteur'} donne le ticket, sans code ; la commande se retire ensuite au stand.${pourBracelet?.mineur ? ' Elle ne compte pas dans son plafond.' : ''}`}</p>
+              ? tr("À la borne, votre bracelet donne le ticket, sans code ; la commande se retire ensuite au stand.")
+              : tr("À la borne, le bracelet de {v} donne le ticket, sans code ; la commande se retire ensuite au stand.{v2}", { v: pourBracelet?.prenom || tr('ce porteur'), v2: pourBracelet?.mineur ? ' Elle ne compte pas dans son plafond.' : '' })}</p>
             {panierAlcool && (braceletsEtat.bracelets || []).some(b => b.statut === 'actif' && b.mineur) && (
-              <p className="nv-mu">Le panier contient de l'alcool : les bracelets « mineur » ne sont pas proposés.</p>
+              <p className="nv-mu">{tr("Le panier contient de l'alcool : les bracelets « mineur » ne sont pas proposés.")}</p>
             )}
             {resaErr && <p className={sp.cartErr} role="alert">{resaErr}</p>}
             <button type="button" className={clsx('nv-btn nv-press', sp.cartBtn)} disabled={resaLoading} aria-busy={resaLoading}
               onClick={async () => { await doResa(); setPourOuvert(false) }}>
-              {resaLoading ? 'Création du code…' : <>Obtenir mon code · {fmt(cartTotal)}</>}
+              {resaLoading ? tr("Création du code…") : <>{tr("Obtenir mon code ·")} {fmt(cartTotal)}</>}
             </button>
-            <button type="button" className={clsx('nv-btn-sec nv-press', sp.mt12)} disabled={resaLoading} onClick={() => setPourOuvert(false)}>Annuler</button>
+            <button type="button" className={clsx('nv-btn-sec nv-press', sp.mt12)} disabled={resaLoading} onClick={() => setPourOuvert(false)}>{tr("Annuler")}</button>
           </div>
         </div>
       )}
 
       {/* Barre d'onglets flottante : la pastille active glisse d'un onglet à l'autre (23/11/2026) */}
       {spec && (
-        <nav className={clsx('nv-tabbar', sp.tabbar)} aria-label="Navigation">
+        <nav className={clsx('nv-tabbar', sp.tabbar)} aria-label={tr("Navigation")}>
           <span className="nv-tab-ind" aria-hidden="true"
             style={{ width: `calc((100% - 12px) / ${NAV.length})`, transform: `translateX(${navIdx * 100}%)` }} />
           {NAV.map((n, i) => {
@@ -1691,27 +1713,27 @@ export default function SoldePage({ demo = null }) {
         <div className={sp.scrim} onMouseDown={e => { if (e.target === e.currentTarget) setPlusOpen(false) }}>
           <div className={clsx(sp.sheet, 'nv-up')} role="dialog" aria-modal="true" aria-labelledby="sp-plus-titre">
             <span className={sp.grab} aria-hidden="true" />
-            <h2 id="sp-plus-titre" className={sp.sheetTitle}>Plus</h2>
+            <h2 id="sp-plus-titre" className={sp.sheetTitle}>{tr("Plus")}</h2>
             <button type="button" className="nv-row nv-press" onClick={() => { setPlusOpen(false); go('historique') }}>
               <span className="nv-ic neutre"><Clock size={20} aria-hidden="true" /></span>
-              <span className="nv-rt"><b>Tout l'historique</b><span>{txTotal} opération{txTotal > 1 ? 's' : ''}</span></span>
+              <span className="nv-rt"><b>{tr("Tout l'historique")}</b><span>{tr(txTotal > 1 ? '{n} opérations' : '{n} opération', { n: txTotal })}</span></span>
               <ChevronRight size={20} className={sp.chev} aria-hidden="true" />
             </button>
             {peutRembourser && (
               <button type="button" className="nv-row nv-press" onClick={() => { setPlusOpen(false); setRembErr(''); go('rembourser') }}>
                 <span className="nv-ic neutre"><Euro size={20} aria-hidden="true" /></span>
-                <span className="nv-rt"><b>{demandeEnCours ? 'Suivre ma demande de remboursement' : 'Me faire rembourser'}</b>{limiteTxt && !rembClos && <span>Possible jusqu'au {limiteTxt}</span>}</span>
+                <span className="nv-rt"><b>{demandeEnCours ? tr("Suivre ma demande de remboursement") : tr("Me faire rembourser")}</b>{limiteTxt && !rembClos && <span>{tr("Possible jusqu'au")} {limiteTxt}</span>}</span>
                 <ChevronRight size={20} className={sp.chev} aria-hidden="true" />
               </button>
             )}
             {peutDonner && (
               <button type="button" className="nv-row nv-press" onClick={() => { setPlusOpen(false); setRembErr(''); go('rembourser') }}>
                 <span className={clsx('nv-ic', sp.opBg, sp.op_don)}><Heart size={20} aria-hidden="true" /></span>
-                <span className="nv-rt"><b>Donner à l'ONG Ylla</b><span>Lutte contre le cancer du sein</span></span>
+                <span className="nv-rt"><b>{tr("Donner à l'ONG Ylla")}</b><span>{tr("Lutte contre le cancer du sein")}</span></span>
                 <ChevronRight size={20} className={sp.chev} aria-hidden="true" />
               </button>
             )}
-            <button ref={plusCloseRef} type="button" className={clsx('nv-btn-sec nv-press', sp.mt12)} onClick={() => setPlusOpen(false)}>Fermer</button>
+            <button ref={plusCloseRef} type="button" className={clsx('nv-btn-sec nv-press', sp.mt12)} onClick={() => setPlusOpen(false)}>{tr("Fermer")}</button>
           </div>
         </div>
       )}
@@ -1723,138 +1745,138 @@ export default function SoldePage({ demo = null }) {
         const articles = (t.items || []).length
           ? t.items.map(i => `${i.qty > 1 ? `${i.qty} × ` : ''}${i.nom}`).join(', ')
           : reste.join(' · ')
-        const moyen = moyenLibelle(t.moyen) || (t.stripeSession ? 'Paiement en ligne sécurisé' : '')
+        const moyen = moyenLibelle(t.moyen) || (t.stripeSession ? tr("Paiement en ligne sécurisé") : '')
         const parQui = t.staff && t.staff !== '—' ? t.staff : ''
         const effet = effetSolde(t)
         return {
-          title: titre || 'Opération',
+          title: titre || tr("Opération"),
           icon: txLook(t.type).icon,
           color: OP_COULEUR[opClasse(t.type)],
           status: { label: statutOp(t), tone: t.type === 'reservation' ? 'warning' : effet > 0 ? 'success' : 'neutral' },
           value: montantSigne(t),
           sub: [jourDe(t).label, heureDe(t)].filter(Boolean).join(', '),
-          sections: [{ label: 'Détail', rows: [
-            [(t.items || []).length ? 'Articles' : 'Détail', articles],
-            ['Moyen', moyen],
-            ['Enregistré par', parQui],
-            ['Commande', t.commandeNumero ? `n° ${t.commandeNumero}` : ''],
-            ['Compte', spec.id],
+          sections: [{ label: tr("Détail"), rows: [
+            [(t.items || []).length ? tr("Articles") : tr("Détail"), articles],
+            [tr("Moyen"), moyen],
+            [tr("Enregistré par"), parQui],
+            [tr("Commande"), t.commandeNumero ? `n° ${t.commandeNumero}` : ''],
+            [tr("Compte"), spec.id],
           ] }],
         }
       })() : {})} />
 
       {/* Détail du solde (toucher le solde de l'accueil ou les totaux de l'historique, 23/11/2026) */}
       <DetailSheet open={carteOuverte === 'solde' && !!spec} onClose={() => setCarteOuverte(null)}
-        title="Mon solde" icon={Wallet} color="var(--brand)"
-        status={billetAnnule ? { label: 'Billet annulé', tone: 'danger' } : null}
+        title={tr("Mon solde")} icon={Wallet} color="var(--brand)"
+        status={billetAnnule ? { label: tr("Billet annulé"), tone: 'danger' } : null}
         value={fmt(spec?.solde || 0)}
-        sub={spec ? `Compte ${spec.id}${eventMeta?.nom ? ` · ${eventMeta.nom}` : ''}` : ''}
+        sub={spec ? tr("Compte {id}{v}", { id: spec.id, v: eventMeta?.nom ? ` · ${eventMeta.nom}` : '' }) : ''}
         sections={[
-          { label: "Depuis l'ouverture", rows: [
-            ['Rechargé', fmt(totalRecharge)],
-            ['Dépensé', fmt(totalDepense)],
-            ['Remboursé', totalRembourse > 0 ? fmt(totalRembourse) : ''],
-            ['Donné', totalDonne > 0 ? fmt(totalDonne) : ''],
+          { label: tr("Depuis l'ouverture"), rows: [
+            [tr("Rechargé"), fmt(totalRecharge)],
+            [tr("Dépensé"), fmt(totalDepense)],
+            [tr("Remboursé"), totalRembourse > 0 ? fmt(totalRembourse) : ''],
+            [tr("Donné"), totalDonne > 0 ? fmt(totalDonne) : ''],
           ] },
-          (limiteTxt || demandeEnCours) && { label: 'Remboursement', rows: [
-            [rembClos ? 'Était possible jusqu’au' : 'Possible jusqu’au', limiteTxt],
-            ['Demande', demandeEnCours ? `En cours · ${fmt(demandeEnCours.total || 0)}` : ''],
+          (limiteTxt || demandeEnCours) && { label: tr("Remboursement"), rows: [
+            [rembClos ? tr("Était possible jusqu’au") : tr("Possible jusqu’au"), limiteTxt],
+            [tr("Demande"), demandeEnCours ? tr("En cours · {v}", { v: fmt(demandeEnCours.total || 0) }) : ''],
           ] },
         ]}
         actions={tab !== 'historique' && (
-          <button type="button" className="nv-btn nv-press" onClick={() => { setCarteOuverte(null); go('historique') }}>Voir tout l'historique</button>
+          <button type="button" className="nv-btn nv-press" onClick={() => { setCarteOuverte(null); go('historique') }}>{tr("Voir tout l'historique")}</button>
         )} />
 
       {/* Détail de la demande de remboursement (23/11/2026) : mêmes informations que la carte */}
       <DetailSheet open={carteOuverte === 'demande' && !!demandeVue} onClose={() => setCarteOuverte(null)}
-        title="Ma demande de remboursement" icon={Euro} color={OP_COULEUR.op_remb}
+        title={tr("Ma demande de remboursement")} icon={Euro} color={OP_COULEUR.op_remb}
         status={demandeVue ? DEMANDE_STATUT[demandeVue.statut] || null : null}
         value={demandeVue ? fmt(demandeVue.total || 0) : ''}
-        sub={demandeVue ? `Demandée le ${String(demandeVue.date || '').slice(0, 5)} à ${String(demandeVue.heure || '').slice(0, 5)}` : ''}
+        sub={demandeVue ? tr("Demandée le {v} à {v2}", { v: String(demandeVue.date || '').slice(0, 5), v2: String(demandeVue.heure || '').slice(0, 5) }) : ''}
         sections={demandeVue ? [
-          { label: 'Répartition', rows: [
-            demandeVue.stripe?.statut !== 'sans' && demandeVue.stripe ? ['Carte du paiement en ligne', partRemb(demandeVue.stripe, { rembourse: 'Remboursé · 5 à 10 jours', partiel: 'Remboursé en partie', echec: 'Refusé par la banque', en_cours: 'En cours' }[demandeVue.stripe.statut])] : null,
-            demandeVue.sumup?.statut !== 'sans' && demandeVue.sumup ? ['Carte utilisée à la billetterie', partRemb(demandeVue.sumup, ETAT_PART[demandeVue.sumup.statut]?.[1])] : null,
-            demandeVue.especes?.statut !== 'sans' && demandeVue.especes ? ['Espèces', partRemb(demandeVue.especes, ETAT_PART[demandeVue.especes.statut]?.[1])] : null,
+          { label: tr("Répartition"), rows: [
+            demandeVue.stripe?.statut !== 'sans' && demandeVue.stripe ? [tr("Carte du paiement en ligne"), partRemb(demandeVue.stripe, { rembourse: tr("Remboursé · 5 à 10 jours"), partiel: tr("Remboursé en partie"), echec: tr("Refusé par la banque"), en_cours: tr("En cours") }[demandeVue.stripe.statut])] : null,
+            demandeVue.sumup?.statut !== 'sans' && demandeVue.sumup ? [tr("Carte utilisée à la billetterie"), partRemb(demandeVue.sumup, ETAT_PART[demandeVue.sumup.statut]?.[1])] : null,
+            demandeVue.especes?.statut !== 'sans' && demandeVue.especes ? [tr("Espèces"), partRemb(demandeVue.especes, ETAT_PART[demandeVue.especes.statut]?.[1])] : null,
           ] },
-          { label: 'Mon compte', rows: [
-            ['Solde restant', demandeVue.statut === 'en_attente' ? fmt(spec?.solde || 0) : ''],
-            ['Date limite', limiteTxt],
-            ['Compte', spec?.id],
+          { label: tr("Mon compte"), rows: [
+            [tr("Solde restant"), demandeVue.statut === 'en_attente' ? fmt(spec?.solde || 0) : ''],
+            [tr("Date limite"), limiteTxt],
+            [tr("Compte"), spec?.id],
           ] },
         ] : []} />
 
 
       {/* QR agrandi, sur fond blanc pour le scan */}
       {qrOpen && qrDataUrl && (
-        <div className={sp.qrFull} onClick={closeQr} role="dialog" aria-modal="true" aria-label="Mon QR code">
+        <div className={sp.qrFull} onClick={closeQr} role="dialog" aria-modal="true" aria-label={tr("Mon QR code")}>
           <b>{spec?.nom}</b>
-          <img src={qrDataUrl} alt="QR code de paiement" />
+          <img src={qrDataUrl} alt={tr("QR code de paiement")} />
           <span className={sp.qrBar}><i style={{ width: `${(qrReste / 30) * 100}%` }} /></span>
-          <span>Se renouvelle dans {qrReste} s · une capture d'écran ne fonctionne pas</span>
-          {secours && <span className={sp.secoursFull}>Scanner en panne ? Tapez ce code<b>{secours.code}</b></span>}
-          <p>Présentez ce QR à la borne. Touchez l'écran pour fermer.</p>
-          <button type="button" className={sp.qrClose} onClick={closeQr}>Fermer</button>
+          <span>{tr("Se renouvelle dans")} {qrReste} {tr("s · une capture d'écran ne fonctionne pas")}</span>
+          {secours && <span className={sp.secoursFull}>{tr("Scanner en panne ? Tapez ce code")}<b>{secours.code}</b></span>}
+          <p>{tr("Présentez ce QR à la borne. Touchez l'écran pour fermer.")}</p>
+          <button type="button" className={sp.qrClose} onClick={closeQr}>{tr("Fermer")}</button>
         </div>
       )}
 
-      <Dialog open={donOpen} onClose={() => { if (!donBusy) setDonOpen(false) }} title="Donner à l'ONG Ylla"
-        footer={<Button variant="ghost" disabled={donBusy} onClick={() => setDonOpen(false)}>Annuler</Button>}>
+      <Dialog open={donOpen} onClose={() => { if (!donBusy) setDonOpen(false) }} title={tr("Donner à l'ONG Ylla")}
+        footer={<Button variant="ghost" disabled={donBusy} onClick={() => setDonOpen(false)}>{tr("Annuler")}</Button>}>
         <div className={clsx('nv', sp.donBody)}>
-          <span className={sp.catTitle}>L'ONG Ylla</span>
-          <p>L'ONG Ylla œuvre en France et en Afrique pour la lutte contre le cancer du sein, l'accompagnement des populations et la promotion du vivre-ensemble. Elle agit en mémoire de Yolande Ylla Seri Bah.</p>
-          <span className={sp.catTitle}>À quoi sert votre don</span>
+          <span className={sp.catTitle}>{tr("L'ONG Ylla")}</span>
+          <p>{tr("L'ONG Ylla œuvre en France et en Afrique pour la lutte contre le cancer du sein, l'accompagnement des populations et la promotion du vivre-ensemble. Elle agit en mémoire de Yolande Ylla Seri Bah.")}</p>
+          <span className={sp.catTitle}>{tr("À quoi sert votre don")}</span>
           <div className={sp.rembLines}>
-            <div className={sp.rembLine}><span className={sp.rembText}><b>Prévenir et sensibiliser</b><span className="nv-mu">informer pour réduire les risques</span></span></div>
-            <div className={sp.rembLine}><span className={sp.rembText}><b>Dépister</b><span className="nv-mu">détecter tôt pour sauver des vies</span></span></div>
-            <div className={sp.rembLine}><span className={sp.rembText}><b>Accompagner</b><span className="nv-mu">soutenir les femmes touchées par la maladie</span></span></div>
+            <div className={sp.rembLine}><span className={sp.rembText}><b>{tr("Prévenir et sensibiliser")}</b><span className="nv-mu">{tr("informer pour réduire les risques")}</span></span></div>
+            <div className={sp.rembLine}><span className={sp.rembText}><b>{tr("Dépister")}</b><span className="nv-mu">{tr("détecter tôt pour sauver des vies")}</span></span></div>
+            <div className={sp.rembLine}><span className={sp.rembText}><b>{tr("Accompagner")}</b><span className="nv-mu">{tr("soutenir les femmes touchées par la maladie")}</span></span></div>
           </div>
-          <p className="nv-mu">Déjà plus de 1 000 femmes et hommes sensibilisés, dans 3 pays. <a className={sp.donLink} href="https://ongylla.org" target="_blank" rel="noopener noreferrer">Découvrir l'ONG sur ongylla.org</a></p>
-          <span className={sp.catTitle}>Montant du don</span>
-          <div className={clsx('nv-pills', sp.pillsWrap)} role="group" aria-label="Montant du don">
+          <p className="nv-mu">{tr("Déjà plus de 1 000 femmes et hommes sensibilisés, dans 3 pays.")} <a className={sp.donLink} href="https://ongylla.org" target="_blank" rel="noopener noreferrer">{tr("Découvrir l'ONG sur ongylla.org")}</a></p>
+          <span className={sp.catTitle}>{tr("Montant du don")}</span>
+          <div className={clsx('nv-pills', sp.pillsWrap)} role="group" aria-label={tr("Montant du don")}>
             {[200, 500, 1000, 2000].filter(m => m < soldeDon).map(m => (
               <button key={m} type="button" aria-pressed={donChoix === m} className="nv-pill nv-press"
                 onClick={() => { setDonChoix(m); setDonAutre(''); setDonErr('') }}>{m / 100} €</button>
             ))}
             <button type="button" aria-pressed={donChoix === soldeDon} className="nv-pill nv-press"
-              onClick={() => { setDonChoix(soldeDon); setDonAutre(''); setDonErr('') }}>Tout</button>
+              onClick={() => { setDonChoix(soldeDon); setDonAutre(''); setDonErr('') }}>{tr("Tout")}</button>
             <input className={clsx(sp.pillInput, donChoix == null && sp.pillInputOn)} inputMode="decimal"
-              placeholder="Autre" aria-label="Autre montant en euros" value={donAutre}
+              placeholder={tr("Autre")} aria-label={tr("Autre montant en euros")} value={donAutre}
               onFocus={() => setDonChoix(null)}
               onChange={e => { setDonChoix(null); setDonAutre(e.target.value.replace(/[^\d.,]/g, '').slice(0, 6)); setDonErr('') }} />
           </div>
-          <div className={sp.nouveauSolde}><span>Solde après le don</span><b>{donMontant ? fmt(soldeDon - donMontant) : '—'}</b></div>
+          <div className={sp.nouveauSolde}><span>{tr("Solde après le don")}</span><b>{donMontant ? fmt(soldeDon - donMontant) : '—'}</b></div>
           {!donMontant && donSaisi > 0 && (
-            <p className={sp.error} role="alert">{donSaisi > soldeDon ? `Le don ne peut pas dépasser votre solde de ${fmt(soldeDon)}.` : 'Le don minimum est de 1 €.'}</p>
+            <p className={sp.error} role="alert">{donSaisi > soldeDon ? tr("Le don ne peut pas dépasser votre solde de {v}.", { v: fmt(soldeDon) }) : tr("Le don minimum est de 1 €.")}</p>
           )}
           {donErr && <p className={sp.error} role="alert">{donErr}</p>}
-          <p className={sp.rembInfo}>La totalité de votre don est reversée à l'ONG Ylla. Un don est définitif : il ne peut pas être remboursé.</p>
+          <p className={sp.rembInfo}>{tr("La totalité de votre don est reversée à l'ONG Ylla. Un don est définitif : il ne peut pas être remboursé.")}</p>
           <HoldButton tone="brand" block duration={3000} disabled={donBusy || !donMontant} onConfirm={donner}
-            fillingLabel="Gardez appuyé…" doneLabel="Merci !" hint="Gardez le doigt appuyé 3 secondes pour confirmer">
-            {donMontant ? `Donner ${fmt(donMontant)} à l'ONG Ylla` : 'Choisissez un montant'}
+            fillingLabel={tr("Gardez appuyé…")} doneLabel={tr("Merci !")} hint={tr("Gardez le doigt appuyé 3 secondes pour confirmer")}>
+            {donMontant ? tr("Donner {v} à l'ONG Ylla", { v: fmt(donMontant) }) : tr("Choisissez un montant")}
           </HoldButton>
-          <p className={clsx('nv-mu', sp.center)}>Gardez le doigt appuyé 3 secondes pour confirmer</p>
+          <p className={clsx('nv-mu', sp.center)}>{tr("Gardez le doigt appuyé 3 secondes pour confirmer")}</p>
         </div>
       </Dialog>
 
-      <Dialog open={!!cancelCode} onClose={() => setCancelCode(null)} title="Annuler ce code ?"
+      <Dialog open={!!cancelCode} onClose={() => setCancelCode(null)} title={tr("Annuler ce code ?")}
         footer={<>
-          <Button variant="secondary" onClick={() => setCancelCode(null)}>Garder</Button>
+          <Button variant="secondary" onClick={() => setCancelCode(null)}>{tr("Garder")}</Button>
           <Button variant="danger" loading={cancelling} onClick={async () => {
             setCancelling(true)
-            try { await annulerCode(cancelCode) } catch (e) { setResaErr(friendlyError(e, "L'annulation n'est pas passée.")) }
+            try { await annulerCode(cancelCode) } catch (e) { setResaErr(friendlyError(e, tr("L'annulation n'est pas passée."))) }
             finally { setCancelling(false); setCancelCode(null) }
-          }}>Annuler le code</Button>
+          }}>{tr("Annuler le code")}</Button>
         </>}>
-        Rien n'a été débité : le code ne pourra plus servir à la borne.
+        {tr("Rien n'a été débité : le code ne pourra plus servir à la borne.")}
       </Dialog>
 
-      <Dialog open={!!cancelId} onClose={() => setCancelId(null)} title="Annuler cette commande ?"
+      <Dialog open={!!cancelId} onClose={() => setCancelId(null)} title={tr("Annuler cette commande ?")}
         footer={<>
-          <Button variant="secondary" onClick={() => setCancelId(null)}>Garder</Button>
-          <Button variant="danger" loading={cancelling} onClick={confirmCancel}>Annuler la commande</Button>
+          <Button variant="secondary" onClick={() => setCancelId(null)}>{tr("Garder")}</Button>
+          <Button variant="danger" loading={cancelling} onClick={confirmCancel}>{tr("Annuler la commande")}</Button>
         </>}>
-        Le stand ne la préparera pas. Vous pourrez repasser commande à tout moment.
+        {tr("Le stand ne la préparera pas. Vous pourrez repasser commande à tout moment.")}
       </Dialog>
     </div>
   )
@@ -1866,7 +1888,7 @@ export default function SoldePage({ demo = null }) {
 function montantGros(c) {
   const n = Math.round(Number(c) || 0)
   const a = Math.abs(n)
-  return <>{n < 0 ? '−' : ''}{Math.floor(a / 100).toLocaleString('fr-FR')}<small>,{String(a % 100).padStart(2, '0')} €</small></>
+  return <>{n < 0 ? '−' : ''}{Math.floor(a / 100).toLocaleString(locale())}<small>,{String(a % 100).padStart(2, '0')} €</small></>
 }
 
 // Montant signé d'une opération : même règle qu'avant (signe de l'effet sur le solde)
@@ -1889,14 +1911,14 @@ const OP_COULEUR = {
 }
 // Statut d'une demande de remboursement (carte « Ma demande » et son détail)
 const DEMANDE_STATUT = {
-  en_attente: { label: 'En cours',   tone: 'warning' },
-  rembourse:  { label: 'Remboursé',  tone: 'success' },
-  annule:     { label: 'Annulée',    tone: 'neutral' },
-  refuse:     { label: 'Refusée',    tone: 'danger' },
-  echec:      { label: 'Échec',      tone: 'danger' },
+  en_attente: { get label() { return tr('En cours') },   tone: 'warning' },
+  rembourse:  { get label() { return tr('Remboursé') },  tone: 'success' },
+  annule:     { get label() { return tr('Annulée') },    tone: 'neutral' },
+  refuse:     { get label() { return tr('Refusée') },    tone: 'danger' },
+  echec:      { get label() { return tr('Échec') },      tone: 'danger' },
 }
 // Une part du remboursement : montant (rendu s'il est connu) et son état
-const partRemb = (p, etat) => [fmt((p.rendu ?? p.montant) || 0), etat].filter(Boolean).join(' · ')
+const partRemb = (p, etat) => [fmt((p.rendu ?? p.montant) || 0), etat && tr(etat)].filter(Boolean).join(' · ')
 
 // États des commandes et codes : couleur et icône de la pastille
 const ETAT_LOOK = {
@@ -1919,45 +1941,45 @@ function msDe(t) {
 }
 function jourDe(t) {
   const ms = msDe(t)
-  if (ms == null) return { key: 'd-' + (t?.date || '?'), label: t?.date ? String(t.date) : 'Date inconnue' }
+  if (ms == null) return { key: 'd-' + (t?.date || '?'), label: t?.date ? String(t.date) : tr("Date inconnue") }
   const d = new Date(ms)
   const auj = new Date(); auj.setHours(0, 0, 0, 0)
   const jour = new Date(d); jour.setHours(0, 0, 0, 0)
   const ecart = Math.round((auj - jour) / 86400000)
   let label
-  if (ecart === 0) label = "Aujourd'hui"
-  else if (ecart === 1) label = 'Hier'
-  else { const s = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); label = s.charAt(0).toUpperCase() + s.slice(1) }
+  if (ecart === 0) label = tr("Aujourd'hui")
+  else if (ecart === 1) label = tr("Hier")
+  else { const s = d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }); label = s.charAt(0).toUpperCase() + s.slice(1) }
   return { key: d.toDateString(), label }
 }
 function heureDe(t) {
   if (t?.heure) return String(t.heure).slice(0, 5)
   const ms = msDe(t)
-  return ms != null ? new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''
+  return ms != null ? new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : ''
 }
 
 // Statut lisible d'une opération (écran de détail), d'après son type
 function statutOp(t) {
   switch (t?.type) {
-    case 'credit':            return 'Crédité sur votre solde'
-    case 'credit_correction': return 'Correction : ajouté à votre solde'
-    case 'debit':             return 'Payé avec votre solde YllaCash'
-    case 'debit_correction':  return 'Correction : retiré de votre solde'
-    case 'reservation':       return 'Réservation payée avec votre solde'
-    case 'annulation':        return effetSolde(t) > 0 ? 'Recrédité sur votre solde' : 'Annulation enregistrée'
-    case 'remboursement':     { const d = destinationRemboursement(t); return 'Remboursé' + (d ? ' ' + d : '') }
-    case 'don':               return "Donné à l'ONG Ylla"
-    case 'consigne':          return 'Consigne des gobelets, rendue à leur retour au bar'
-    case 'consigne-retour':   return 'Consigne rendue sur votre solde'
-    default:                  return 'Opération enregistrée'
+    case 'credit':            return tr("Crédité sur votre solde")
+    case 'credit_correction': return tr("Correction : ajouté à votre solde")
+    case 'debit':             return tr("Payé avec votre solde YllaCash")
+    case 'debit_correction':  return tr("Correction : retiré de votre solde")
+    case 'reservation':       return tr("Réservation payée avec votre solde")
+    case 'annulation':        return effetSolde(t) > 0 ? tr("Recrédité sur votre solde") : tr("Annulation enregistrée")
+    case 'remboursement':     { const d = destinationRemboursement(t); return tr("Remboursé") + (d ? ' ' + tr(d) : '') }
+    case 'don':               return tr("Donné à l'ONG Ylla")
+    case 'consigne':          return tr("Consigne des gobelets, rendue à leur retour au bar")
+    case 'consigne-retour':   return tr("Consigne rendue sur votre solde")
+    default:                  return tr("Opération enregistrée")
   }
 }
 function moyenLibelle(m) {
   const x = String(m || '').toLowerCase()
   if (!x) return ''
-  if (x === 'en-ligne') return 'Paiement en ligne'
-  if (x.startsWith('esp')) return 'Espèces'
-  if (x === 'cb' || x.startsWith('carte')) return 'Carte bancaire'
+  if (x === 'en-ligne') return tr("Paiement en ligne")
+  if (x.startsWith('esp')) return tr("Espèces")
+  if (x === 'cb' || x.startsWith('carte')) return tr("Carte bancaire")
   return String(m)
 }
 
@@ -1975,9 +1997,9 @@ function RembLigne({ kind, titre, sous, montant, etat }) {
     <div className={sp.rembLine}>
       <span className={clsx(sp.rembIcon, sp['remb_' + kind])}><Icon size={18} aria-hidden="true" /></span>
       <span className={sp.rembText}>
-        <span>{titre}</span>
-        {sous && <span className="nv-mu">{sous}</span>}
-        {etat && <Badge tone={etat[0]}>{etat[1]}</Badge>}
+        <span>{tr(titre)}</span>
+        {sous && <span className="nv-mu">{tr(sous)}</span>}
+        {etat && <Badge tone={etat[0]}>{tr(etat[1])}</Badge>}
       </span>
       <b>{fmt(montant || 0)}</b>
     </div>

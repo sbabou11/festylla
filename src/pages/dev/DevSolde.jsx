@@ -18,6 +18,8 @@ const at = (minAgo) => {
 const DEMO = {
   eventMeta: { nom: 'Festylla 2026', date: '2027-06-05', dateFin: '2027-06-06' },
   spec: { id: 'FY-4F2A', nom: 'Léa Martin', solde: 2750 },
+  // Amélioration 6 : la ligne « Langue » du profil (l'anglais est proposé dans cet aperçu)
+  anglais: true,
   txs: [
     { type: 'debit',  label: 'Bar Scène A · 2 Bière, 1 Eco-cup', montant: 1100, ...at(28) },
     { type: 'credit', label: 'Recharge 30€',                     montant: 3000, ...at(155) },

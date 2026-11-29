@@ -426,3 +426,8 @@
 .filtresActions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin-top: 14px; }
 .mt8 { margin-top: 8px; }
 .mRegimesBas { top: 40px; }   /* sous la pastille de quantité */
+
+/* Langue (amélioration 6, 29/11/2026) */
+.langue { height: 40px; border-radius: 12px; border: 1.5px solid var(--nv-line); background: var(--nv-card); color: var(--nv-fg); font: 600 15px 'Inter', system-ui, sans-serif; padding: 0 10px; flex: none; }
+.cguEn { margin: 0 4px; font-size: 13px; line-height: 1.45; }
+.cguEn a { color: inherit; text-decoration: underline; }
