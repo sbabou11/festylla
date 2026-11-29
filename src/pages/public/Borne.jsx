@@ -25,7 +25,7 @@
  *   - Pas d'historique, pas d'infos personnelles affichées.
  */
 import React, { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from 'react'
-import { ArrowLeft, RefreshCw, Plus, Minus, ShoppingCart, Clock, X, Maximize2, ScanLine, KeyRound, Delete, Printer, Lock, Watch } from 'lucide-react'
+import { ArrowLeft, RefreshCw, Plus, Minus, ShoppingCart, Clock, X, Maximize2, ScanLine, KeyRound, Delete, Printer, Lock, Watch, SlidersHorizontal, Check, Info, Leaf, Sprout, BadgeCheck } from 'lucide-react'
 import useKioskMode from '../../hooks/useKioskMode'
 import ArticleInfoModal from '../../components/ArticleInfoModal'
 import { createWedge } from '../../utils/scanWedge'
@@ -38,6 +38,8 @@ import { consigneDuPanier } from '../../menu/consigne'
 import { organiserCarte, ticketsParStand } from '../../menu/organiser'
 import { etapeDeArticle, prochaineSuggestion, categorieSuggeree } from '../../menu/etapes'
 import { getIcon } from '../../menu/icons'
+import { REGIMES, MENTION_INDICATIVE, regimesDe, passeFiltres, nbFiltres } from '../../menu/regimes'
+import { ALLERGENES_UE, labelAllergene } from '../../utils/allergenes'
 import { parseBenevoleQr, parseArtisteQr } from '../../utils/benevoleQr'
 import { parseSecours } from '../../utils/qrTournant'
 import { ticketsDeCommande } from '../../utils/escpos'
@@ -139,6 +141,8 @@ const buildPalette = (brandColor) => {
 // chargée depuis settings.brandColor (cf. useEffect du composant Borne).
 // Tous les composants enfants référencent COLORS.x sans prop drilling.
 const COLORS = buildPalette(null)
+const FILTRES_VIDES = { regimes: [], sans: [] }
+const ICONES_REGIME = { vege: Leaf, vegan: Sprout, halal: BadgeCheck }
 
 // ─── Sécurité : timers d'inactivité (Lot 2) ─────────────────────────────
 // Sur les écrans MENU et PANIER, on surveille l'inactivité tactile pour
@@ -158,6 +162,12 @@ export default function Borne() {
   // Panier {[itemId]: qty}. Aussi en mémoire React uniquement. Sera reset
   // à la fin de la session (auto-déco, validation, ou retour manuel).
   const [cart, setCart] = useState({})
+  // Filtres alimentaires (29/11/2026) : borne partagée, donc jamais enregistrés (RGPD art. 9) ;
+  // effacés à l'accueil, à l'identification et à chaque fin de session
+  const [filtres, setFiltres] = useState(FILTRES_VIDES)
+  useEffect(() => {
+    if (step === STEP.ACCUEIL || step === STEP.IDENTIFICATION) setFiltres(FILTRES_VIDES)
+  }, [step])
   // Résa créée après validation (pour affichage du ticket — Lot 4)
   const [lastResa, setLastResa] = useState(null)
   // État erreur affiché en surimpression (sur écran d'identification)
@@ -467,6 +477,7 @@ export default function Borne() {
     setBenev(null)
     setBenevErr('')
     setCart({})
+    setFiltres(FILTRES_VIDES)
     setLastResa(null)
     setError('')
     setBracelet(null)
@@ -537,6 +548,8 @@ export default function Borne() {
           onBenevoleCommande={(lignes) => commanderBenevole({ ...(benev.kind === 'artiste' ? { artiste: true } : {}), passage: benev.passage, lignes }).catch(() => {})}
           carte={carte}
           categories={categories}
+          filtres={filtres}
+          setFiltres={setFiltres}
           onErreurLecture={signalerErreurLecture}/>
       ) : step === STEP.PANIER ? (
         <Panier
@@ -1472,7 +1485,7 @@ function useIdleWatcher({ warnSec, timeoutSec, onWarn, onTimeout, enabled = true
 // Affiche le solde + les articles du menu, avec ajout/retrait au panier.
 // Filtres catégories. Compteur d'inactivité visible. Bouton Terminer
 // permanent en haut à droite.
-function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, categories, benev = null, benevBusy = false, benevErr = '', onBenevoleCommande, onErreurLecture }) {
+function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, categories, filtres = FILTRES_VIDES, setFiltres = () => {}, benev = null, benevBusy = false, benevErr = '', onBenevoleCommande, onErreurLecture }) {
   // Items du menu (chargés en live depuis Firestore)
   const [menu, setMenu] = useState([])
   // Rayon et catégorie affichés (null = le premier)
@@ -1533,6 +1546,25 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
   const rayon = org.rayons.find(r => r.id === activeRayon) || org.rayons[0] || null
   const cat = rayon ? (rayon.cats.find(c => c.key === activeCat) || rayon.cats[0]) : null
   const showRayons = org.rayons.length > 1 || !!org.rayons[0]?.nom
+  // Filtres alimentaires (maquette borne validée le 29/11/2026)
+  const [filtresOuvert, setFiltresOuvert] = useState(false)
+  const nbF = nbFiltres(filtres)
+  const itemsVus = cat ? cat.items.filter(m => passeFiltres(m, filtres)) : []
+  const masques = cat ? cat.items.length - itemsVus.length : 0
+  const toutAfficher = () => setFiltres(FILTRES_VIDES)
+  const boutonFiltres = (
+    <button onClick={() => setFiltresOuvert(true)} aria-label={nbF ? `Filtres, ${nbF} actif${nbF > 1 ? 's' : ''}` : 'Filtres'}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 10, flexShrink: 0,
+        minHeight: 56, padding: '0 22px', borderRadius: 20,
+        border: nbF ? 'none' : `1px solid ${COLORS.border}`,
+        background: nbF ? COLORS.teal : COLORS.bg, color: nbF ? '#fff' : COLORS.marine,
+        fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit',
+      }}>
+      <SlidersHorizontal size={22}/> Filtres
+      {nbF > 0 && <span style={{ background: '#fff', color: COLORS.teal, borderRadius: 12, minWidth: 28, height: 28, display: 'inline-grid', placeItems: 'center', fontSize: 15 }}>{nbF}</span>}
+    </button>
+  )
   const chooseRayon = (id) => { setActiveRayon(id); setActiveCat(null); setSugEtape(null) }
   // Commande par étapes (maquette validée le 28/11/2026) : rayons = étapes ; après un ajout, suggestion
   // de la prochaine étape encore vide, jamais vers l'alcool (menu/etapes.js)
@@ -1682,6 +1714,8 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
               </button>
             )
           })}
+          <span style={{ flex: 1 }}/>
+          {boutonFiltres}
         </div>
       )}
 
@@ -1738,15 +1772,36 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
             </div>
           ) : (
             <>
-              <div style={{ fontSize: 22, fontWeight: 800, color: COLORS.marine, marginBottom: 12 }}>
-                {cat.nom}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+                <div style={{ flex: 1, fontSize: 22, fontWeight: 800, color: COLORS.marine }}>{cat.nom}</div>
+                {!showRayons && boutonFiltres}
               </div>
+              {nbF > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 14 }}>
+                  {filtres.regimes.map(c => (
+                    <button key={c} onClick={() => setFiltres(f => ({ ...f, regimes: f.regimes.filter(x => x !== c) }))} aria-label={`Retirer le filtre ${REGIMES.find(r => r.code === c)?.label}`} style={chipFiltreStyle}>
+                      {REGIMES.find(r => r.code === c)?.label} <X size={16}/>
+                    </button>
+                  ))}
+                  {filtres.sans.map(c => (
+                    <button key={c} onClick={() => setFiltres(f => ({ ...f, sans: f.sans.filter(x => x !== c) }))} aria-label={`Retirer le filtre sans ${labelAllergene(c)}`} style={chipFiltreStyle}>
+                      Sans {labelAllergene(c).toLowerCase()} <X size={16}/>
+                    </button>
+                  ))}
+                  {masques > 0 && (
+                    <span style={{ fontSize: 15, color: COLORS.muted, marginLeft: 6 }}>
+                      {masques} article{masques > 1 ? 's' : ''} masqué{masques > 1 ? 's' : ''} par vos filtres ·{' '}
+                      <button onClick={toutAfficher} style={{ border: 'none', background: 'none', color: COLORS.teal, fontSize: 15, fontWeight: 800, textDecoration: 'underline', padding: 0, cursor: 'pointer', fontFamily: 'inherit' }}>Tout afficher</button>
+                    </span>
+                  )}
+                </div>
+              )}
               <div style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
                 gap: 12,
               }}>
-                {cat.items.map(item => (
+                {itemsVus.map(item => (
                   <MenuCard key={item.id}
                     item={item}
                     benevole={!!benev}
@@ -1757,6 +1812,13 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
                     onShowInfo={() => setSelectedItem(item)}/>
                 ))}
               </div>
+              {itemsVus.length === 0 && nbF > 0 && (
+                <div style={{ textAlign: 'center', padding: '50px 20px', color: COLORS.muted, fontSize: 18, background: '#fff', borderRadius: 20, border: `0.5px solid ${COLORS.border}` }}>
+                  Aucun article de cette catégorie ne correspond à vos filtres.
+                  <div><button onClick={toutAfficher} style={{ marginTop: 16, border: 'none', borderRadius: 14, background: COLORS.teal, color: '#fff', padding: '12px 22px', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Tout afficher</button></div>
+                </div>
+              )}
+              {nbF > 0 && <MentionFiltres style={{ marginTop: 14 }}/>}
             </>
           )}
         </div>
@@ -1829,6 +1891,13 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
         <IdleWarning onContinue={dismissWarn} secondsLeft={secondsLeft}/>
       )}
 
+      {/* ─── Fenêtre des filtres alimentaires ─────────────────────────── */}
+      {filtresOuvert && (
+        <FiltresBorne filtres={filtres} articles={org.rayons.flatMap(r => r.cats.flatMap(c => c.items))}
+          onClose={() => setFiltresOuvert(false)}
+          onApply={(f) => { setFiltres(f); setFiltresOuvert(false) }}/>
+      )}
+
       {/* ─── Modale fiche article (composition, allergènes) ──────────── */}
       {selectedItem && (
         <ArticleInfoModal
@@ -1843,6 +1912,74 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
 }
 
 // ─── Petits composants Menu ─────────────────────────────────────────────
+const chipFiltreStyle = {
+  display: 'inline-flex', alignItems: 'center', gap: 8, height: 40, padding: '0 14px',
+  borderRadius: 14, border: 'none', background: '#E0F4F4', color: '#004D4D',
+  fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+}
+const labelFiltreStyle = { fontSize: 12, fontWeight: 700, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10 }
+
+function MentionFiltres({ style }) {
+  return (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: '#FAEED4', color: '#6B4500', borderRadius: 14, padding: '12px 16px', fontSize: 15, fontWeight: 600, ...style }}>
+      <Info size={20} style={{ flexShrink: 0 }}/> {MENTION_INDICATIVE}
+    </div>
+  )
+}
+
+// Fenêtre des filtres (maquette borne validée le 29/11/2026) : brouillon appliqué par « Voir N articles »
+function FiltresBorne({ filtres, articles, onClose, onApply }) {
+  const [d, setD] = useState({ regimes: [...filtres.regimes], sans: [...filtres.sans] })
+  const k = articles.filter(m => passeFiltres(m, d)).length
+  const togR = (c) => setD(f => ({ ...f, regimes: f.regimes.includes(c) ? f.regimes.filter(x => x !== c) : [...f.regimes, c] }))
+  return (
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(3,38,58,.55)', display: 'grid', placeItems: 'center', padding: 24 }}>
+      <div role="dialog" aria-modal="true" aria-label="Filtres" onClick={e => e.stopPropagation()}
+        style={{ width: 'min(760px, 100%)', maxHeight: '100%', overflowY: 'auto', background: '#fff', borderRadius: 24, padding: '28px 32px', color: COLORS.marine }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'Bricolage Grotesque', Inter, sans-serif" }}>Filtres</div>
+          <button onClick={onClose} aria-label="Fermer" style={{ width: 52, height: 52, borderRadius: 16, border: `0.5px solid ${COLORS.border}`, background: COLORS.bg, color: COLORS.marine, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><X size={22}/></button>
+        </div>
+        <div style={labelFiltreStyle}>Régime</div>
+        <div style={{ display: 'flex', gap: 12, marginBottom: 24, flexWrap: 'wrap' }}>
+          {REGIMES.map(r => {
+            const on = d.regimes.includes(r.code)
+            const Icon = on ? Check : ICONES_REGIME[r.code]
+            return (
+              <button key={r.code} onClick={() => togR(r.code)} aria-pressed={on}
+                style={{ flex: '1 1 180px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 56, borderRadius: 20, border: on ? 'none' : `1.5px solid ${COLORS.border}`, background: on ? COLORS.marine : COLORS.bg, color: on ? '#fff' : COLORS.marine, fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
+                <Icon size={22}/> {r.label}
+              </button>
+            )
+          })}
+        </div>
+        <div style={labelFiltreStyle}>Sans ces allergènes</div>
+        <select value="" aria-label="Ajouter un allergène à éviter" onChange={e => { const v = e.target.value; if (v) setD(f => ({ ...f, sans: [...f.sans, v] })) }}
+          style={{ width: '100%', height: 54, borderRadius: 16, border: `1.5px solid ${COLORS.border}`, background: '#fff', color: COLORS.marine, padding: '0 16px', fontSize: 18, fontWeight: 700, fontFamily: 'inherit' }}>
+          <option value="">Ajouter un allergène à éviter…</option>
+          {ALLERGENES_UE.filter(a => !d.sans.includes(a.code)).map(a => <option key={a.code} value={a.code}>{a.label}</option>)}
+        </select>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '12px 0 18px', minHeight: 40, alignItems: 'center' }}>
+          {d.sans.length ? d.sans.map(c => (
+            <button key={c} onClick={() => setD(f => ({ ...f, sans: f.sans.filter(x => x !== c) }))} aria-label={`Retirer sans ${labelAllergene(c)}`}
+              style={{ ...chipFiltreStyle, background: '#FDE4D4', color: '#8A3A10' }}>
+              Sans {labelAllergene(c).toLowerCase()} <X size={16}/>
+            </button>
+          )) : <span style={{ color: COLORS.muted, fontSize: 15 }}>Aucun allergène choisi.</span>}
+        </div>
+        <MentionFiltres style={{ marginBottom: 8 }}/>
+        <div style={{ color: COLORS.muted, fontSize: 14, marginBottom: 20, display: 'flex', gap: 6, alignItems: 'center' }}>
+          <Lock size={14}/> Vos filtres ne sont pas enregistrés : ils s'effacent dès que vous terminez ou que la borne se déconnecte.
+        </div>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <button onClick={() => setD({ regimes: [], sans: [] })} style={{ flex: 1, height: 60, borderRadius: 16, border: `1.5px solid ${COLORS.border}`, background: COLORS.bg, color: COLORS.marine, fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Tout effacer</button>
+          <button onClick={() => onApply(d)} style={{ flex: 2, height: 60, borderRadius: 16, border: 'none', background: COLORS.teal, color: '#fff', fontSize: 18, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Voir {k} article{k > 1 ? 's' : ''}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function MenuCard({ item, qty, onAdd, onRemove, onShowInfo, benevole = false, interdit = false }) {
   // interdit (28/11/2026) : article alcoolisé présenté à un bracelet « mineur », grisé comme une rupture
   const outOfStock = interdit || (typeof item.stock === 'number' && item.stock <= 0)
@@ -1935,6 +2072,17 @@ function MenuCard({ item, qty, onAdd, onRemove, onShowInfo, benevole = false, in
           padding: '0 8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 13, fontWeight: 700,
         }}>{qty}</span>
+      )}
+
+      {/* Régime déclaré par le stand (filtres alimentaires, 29/11/2026), sous la pastille de quantité */}
+      {regimesDe(item).length > 0 && (
+        <div style={{ position: 'absolute', top: inCart ? 40 : 8, left: 8, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          {regimesDe(item).filter((c, _, a) => !(c === 'vege' && a.includes('vegan'))).map(c => (
+            <span key={c} style={{ background: 'rgba(255,255,255,0.92)', color: c === 'halal' ? '#6B4500' : '#04504A', borderRadius: 8, padding: '3px 8px', fontSize: 12, fontWeight: 800 }}>
+              {REGIMES.find(r => r.code === c)?.court}
+            </span>
+          ))}
+        </div>
       )}
 
       {/* Texte + actions en bas, par-dessus l'image */}
