@@ -46,6 +46,9 @@ import { ticketsDeCommande } from '../../utils/escpos'
 import { useImpressionTickets } from '../../hooks/useImpression'
 import { BoutonImprimante, Progression } from './borne/BorneImprimante'
 import { apiFetch } from '../../firebase/session'
+import useAttente from '../../hooks/useAttente'
+import { standsAvecAttente } from './spectateur/AttenteStands'
+import { LIBELLE_NIVEAU } from '../../utils/attente'
 
 // Ancien QR de l'espace bénévole ou artiste (lien personnel avec sa clé) : plus accepté (23/11/2026)
 const QR_IMPRIME_REFUSE = "Ce QR imprimé n'est plus accepté. Ouvrez votre espace sur votre téléphone et présentez le QR qui change toutes les 30 secondes."
@@ -1495,6 +1498,8 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
   const [showWarn, setShowWarn] = useState(false)
   // Article actuellement affiché en modale composition (null = aucune)
   const [selectedItem, setSelectedItem] = useState(null)
+  // Amélioration 5 (29/11/2026) : attente aux stands de la catégorie affichée
+  const attente = useAttente(new URLSearchParams(window.location.search).get('ev'))
 
   // Watcher Firestore sur la collection menu
   useEffect(() => {
@@ -1774,8 +1779,17 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
                 <div style={{ flex: 1, fontSize: 22, fontWeight: 800, color: COLORS.marine }}>{cat.nom}</div>
+                {standsAvecAttente(cat.items, carte?.stands || [], attente).map(({ st, a }) => (
+                  <span key={st.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff', border: `0.5px solid ${COLORS.border}`, borderRadius: 14, padding: '8px 14px', fontSize: 15, color: COLORS.marine, whiteSpace: 'nowrap' }}>
+                    <Clock size={16} aria-hidden="true"/> {st.nom || `Stand ${st.numero}`} :{' '}
+                    <b style={{ color: a.mediane != null ? COLORS.teal : a.niveau === 'calme' ? COLORS.teal : '#B8470F' }}>{a.mediane != null ? `≈ ${a.mediane} min` : LIBELLE_NIVEAU[a.niveau]}</b>
+                  </span>
+                ))}
                 {!showRayons && boutonFiltres}
               </div>
+              {standsAvecAttente(cat.items, carte?.stands || [], attente).length > 0 && (
+                <div style={{ fontSize: 14, color: COLORS.muted, margin: '-4px 0 12px' }}>Temps indicatif, mesuré au stand.</div>
+              )}
               {nbF > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 14 }}>
                   {filtres.regimes.map(c => (

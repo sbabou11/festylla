@@ -35,7 +35,7 @@
 
 .stands { display: grid; }
 .stand {
-  display: grid; grid-template-columns: minmax(100px, 160px) minmax(40px, 1fr) 84px 68px 100px;
+  display: grid; grid-template-columns: minmax(100px, 160px) minmax(40px, 1fr) 84px 68px 100px 132px;
   gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); font-size: var(--fs-13);
 }
 .stand:first-child { border-top: none; }
@@ -49,6 +49,8 @@
 .evoNeutre { color: var(--muted); text-align: right; }
 .attente { text-align: right; }
 .tiret { color: var(--muted); }
+.attStand { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.attStand small { font-size: var(--fs-11); color: var(--muted); }
 
 .legende { display: flex; gap: 16px; font-size: var(--fs-12); color: var(--muted); margin-bottom: 8px; }
 .legende i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; }
@@ -80,7 +82,7 @@
 .grand .lab { font-size: var(--fs-13); }
 .grand .sub { font-size: var(--fs-15); }
 .grand .chiffre { padding: 22px 24px; }
-.grand .stand { font-size: var(--fs-18); padding: 12px 0; grid-template-columns: minmax(140px, 220px) minmax(60px, 1fr) 120px 90px 120px; }
+.grand .stand { font-size: var(--fs-18); padding: 12px 0; grid-template-columns: minmax(140px, 220px) minmax(60px, 1fr) 120px 90px 120px 170px; }
 .grand .barre { height: 14px; }
 .grand .aff { height: 220px; }
 .grand .rupture { font-size: var(--fs-18); }
@@ -94,7 +96,8 @@
   .num { font-size: 22px; }
   .btnGrand { display: none; }
   .select { flex: 1; }
-  .stand { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+  .stand { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; }
+  .attStand small { display: none; }
   .stand .barre, .stand .attente { display: none; }
   .aff { gap: 3px; }
 }

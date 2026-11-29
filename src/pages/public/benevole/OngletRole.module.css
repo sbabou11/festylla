@@ -10,6 +10,8 @@
 .ligne b { flex: 1; font-weight: 600; }
 .off { opacity: .4; }
 .ic { width: 42px; height: 42px; }
+.nouveau { font-size: 10px; font-weight: 800; text-transform: uppercase; background: var(--brand); color: #FFFFFF; border-radius: 6px; padding: 2px 6px; }
+.accent { background: var(--coral-light); color: var(--coral-dark); }
 .chev { color: var(--nv-mu); }
 .muted { margin: 0; color: var(--nv-mu); font-size: 14px; line-height: 1.45; }
 .verrou { border-radius: 24px; padding: 28px 18px; text-align: center; display: grid; gap: 12px; justify-items: center; }

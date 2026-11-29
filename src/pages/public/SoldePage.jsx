@@ -52,6 +52,8 @@ import { bilanSpec, depenseDe, filtrerBracelet } from '../../utils/bilanSpec'
 import MesBracelets, { useBracelets, CarteBraceletsAccueil, nomBracelet } from './spectateur/MesBracelets'
 import QuoiDeNeuf from '../../components/QuoiDeNeuf'
 import sp from './spectateur/SoldePage.module.css'
+import AttenteStands from './spectateur/AttenteStands'
+import useAttente from '../../hooks/useAttente'
 import { APP_FULL_LABEL } from '../../utils/buildInfo'
 import CheckUpdateButton from '../../components/CheckUpdateButton'
 import useRetourFerme from '../../hooks/useRetourFerme'
@@ -441,6 +443,8 @@ export default function SoldePage({ demo = null }) {
   const ajouterSans = (code) => { if (code && !filtres.sans.includes(code)) setFiltres({ ...filtres, sans: [...filtres.sans, code] }) }
   const nbF = nbFiltres(filtres)
   const itemsVus = cat ? cat.items.filter(m => passeFiltres(m, filtres)) : []
+  // Amélioration 5 (29/11/2026) : attente aux stands de la catégorie affichée
+  const attenteStands = useAttente(eventId, { actif: !!spec && tab === 'reserver' && !demo })
   const masques = cat ? cat.items.length - itemsVus.length : 0
   // La suggestion s'efface d'elle-même après 6 secondes : la ligne d'étape revient
   useEffect(() => {
@@ -1371,6 +1375,7 @@ export default function SoldePage({ demo = null }) {
                   {etiquettesFiltres}
                 </div>
               )}
+              {cat && <AttenteStands items={cat.items} stands={carte.stands || []} attente={attenteStands} />}
               {cat ? (<>
                 {/* Cartes cliquables comme à la borne (23/11/2026, maquette validée) : toucher la carte
                    ouvre la fiche, « + » ajoute, puis « − » et la quantité apparaissent */}

@@ -8,7 +8,7 @@
  * Étape 2 : les écrans du rôle (billetterie, entrée, suivi), ceux de l'espace équipe, dans l'onglet.
  */
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
-import { Lock, LockOpen, KeyRound, Clock, ChevronRight, ChevronLeft, Ticket, DoorOpen, BarChart3, Plus, ShoppingBag, ShoppingCart, Wallet, Link2, List, ScanLine, Bookmark, Watch } from 'lucide-react'
+import { Lock, LockOpen, KeyRound, Clock, ChevronRight, ChevronLeft, Ticket, DoorOpen, BarChart3, Plus, ShoppingBag, ShoppingCart, Wallet, Link2, List, ScanLine, Bookmark, Watch, Timer } from 'lucide-react'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { apiFetch, openFirebaseSession } from '../../../firebase/session'
 import { auth, db } from '../../../firebase/config'
@@ -43,13 +43,15 @@ const PAGES_ROLE = {
   'reservations-admin': lazy(() => import('../../admin/Reservations')),
   analytics:            lazy(() => import('../../admin/Analytics')),
   comptabilite:         lazy(() => import('../../admin/Comptabilite')),
+  // Amélioration 5 (29/11/2026) : relevé d'attente au stand
+  'releve-attente':     lazy(() => import('./ReleveAttente')),
 }
 // Menu de chaque rôle : [page, icône, libellé]
 const MENU_ROLE = {
   billetterie: [['credit', Plus, 'Recharger un compte'], ['commande-sur-place', ShoppingBag, 'Commande sur place'], ['nouveau', Ticket, 'Compte pour un billet'],
     ['remboursement', Wallet, 'Remboursement'], ['lien-perdu', Link2, 'Lien perdu'], ['bracelets', Watch, 'Bracelets'], ['transactions', List, 'Mes transactions'], ['cloture', Lock, 'Clôture de caisse']],
   controle_entree: [['entree', ScanLine, 'Scanner des billets']],
-  consultation: [['transactions', List, 'Transactions'], ['reservations-admin', Bookmark, 'Réservations'], ['analytics', BarChart3, 'Analyses'], ['comptabilite', Wallet, 'Comptabilité']],
+  consultation: [['releve-attente', Timer, "Relevé d'attente", true], ['transactions', List, 'Transactions'], ['reservations-admin', Bookmark, 'Réservations'], ['analytics', BarChart3, 'Analyses'], ['comptabilite', Wallet, 'Comptabilité']],
 }
 
 /**
@@ -99,7 +101,7 @@ function EspaceRole({ role, ouvert, finCreneau, eventId, nom, ficheId, titre, ba
         {bandeau}
         <div className={s.page}>
           <Suspense fallback={<p className={s.muted}>Chargement…</p>}>
-            <Page onNavigate={(p) => { if (PAGES_ROLE[p] && menu.some(m => m[0] === p) && libre(p)) setSousPage(p) }} view={role} />
+            <Page onNavigate={(p) => { if (p === '__menu') setSousPage(null); else if (PAGES_ROLE[p] && menu.some(m => m[0] === p) && libre(p)) setSousPage(p) }} view={role} />
           </Suspense>
         </div>
       </>
@@ -111,11 +113,11 @@ function EspaceRole({ role, ouvert, finCreneau, eventId, nom, ficheId, titre, ba
       {titre}
       {bandeau}
       <section className={`nv-glass ${s.carte}`}>
-        {menu.map(([cle, I, t]) => {
+        {menu.map(([cle, I, t, accent]) => {
           const off = !libre(cle)
           return (
             <button key={cle} type="button" className={`nv-press ${s.ligne} ${off ? s.off : ''}`} disabled={off} onClick={() => setSousPage(cle)}>
-              <span className={`nv-ic neutre ${s.ic}`}><I size={20} aria-hidden="true" /></span><b>{t}</b><ChevronRight size={18} aria-hidden="true" className={s.chev} />
+              <span className={`nv-ic ${accent ? s.accent : 'neutre'} ${s.ic}`}><I size={20} aria-hidden="true" /></span><b>{t}</b>{accent && <span className={s.nouveau}>Nouveau</span>}<ChevronRight size={18} aria-hidden="true" className={s.chev} />
             </button>
           )
         })}

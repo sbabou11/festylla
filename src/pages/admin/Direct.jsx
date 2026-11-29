@@ -20,6 +20,8 @@ import { fmt } from '../../utils/helpers'
 import { stockForecast } from '../../utils/analyticsData'
 import { ventesParStand, affluence, ventesEntre, attenteParStand } from '../../utils/directData'
 import { Card, Badge } from '../../ui'
+import useAttente from '../../hooks/useAttente'
+import { LIBELLE_NIVEAU, hm as hmParis } from '../../utils/attente'
 import s from './direct/Direct.module.css'
 
 const HOUR = 3600 * 1000
@@ -70,6 +72,14 @@ function Evolution({ v }) {
   return <span className={clsx(s.evo, v > 0 ? s.evoHaut : v < 0 ? s.evoBas : s.evoNeutre)}><Icon size={14} aria-hidden="true" /> {v > 0 ? '+' : ''}{v} %</span>
 }
 
+// Amélioration 5 (29/11/2026) : médiane du dernier relevé, sinon niveau d'affluence
+const TON_NIVEAU = { calme: 'brand', anime: 'coral', tres: 'danger' }
+function AttenteStand({ a }) {
+  if (a?.mediane != null) return <span className={s.attStand}><b className={s.teal}>≈ {a.mediane} min</b><small>mesuré à {hmParis(Date.parse(a.mesureA))}</small></span>
+  if (a?.niveau) return <span className={s.attStand}><Badge tone={TON_NIVEAU[a.niveau]}>{LIBELLE_NIVEAU[a.niveau]}</Badge><small>pas de relevé récent</small></span>
+  return <span className={clsx(s.attStand, s.tiret)}>—</span>
+}
+
 function Vide({ titre, children }) {
   return <div className={s.vide}><Clock size={26} aria-hidden="true" /><b>{titre}</b>{children && <span>{children}</span>}</div>
 }
@@ -83,6 +93,7 @@ export default function Direct({ onNavigate }) {
   const stands = carte?.stands || []
   const [filtre, setFiltre] = useState('tous')
   const [grand, setGrand] = useState(false)
+  const attStand = useAttente(currentEventId)
 
   const r = useMemo(() => resumeDirect({ logs, reservations, menu, stands, now }), [logs, reservations, menu, stands, now])
   const lignes = filtre === 'tous' ? r.parStand : r.parStand.filter(l => l.id === filtre)
@@ -150,7 +161,7 @@ export default function Direct({ onNavigate }) {
       </div>
 
       <div className={s.deux}>
-        <Card title="Ventes par stand" subtitle="Dernière heure · évolution · attente">
+        <Card title="Ventes par stand" subtitle="Dernière heure · évolution · commandes · attente au stand">
           {r.vide && !r.attente ? <Vide titre="Aucune vente aujourd'hui">Les stands apparaîtront dès la première vente.</Vide> : (
             <div className={s.stands}>
               {lignes.map(l => (
@@ -160,9 +171,11 @@ export default function Direct({ onNavigate }) {
                   <b className={s.montant}>{fmt(l.heure)}</b>
                   <Evolution v={l.evolution} />
                   <span className={s.attente}>{l.attente > 0 ? <Badge tone={l.attente >= 5 ? 'coral' : 'warning'}>{l.attente} en attente</Badge> : <span className={s.tiret}>—</span>}</span>
+                  <AttenteStand a={attStand[l.id]} />
                 </div>
               ))}
               {!lignes.length && <Vide titre="Aucun stand">Ajoutez des stands dans Carte &amp; menu.</Vide>}
+              <p className={s.note}>Attente : médiane mesurée par un bénévole (au moins 5 tickets, affichée une heure). Sinon, niveau d'affluence d'après les tickets des 15 dernières minutes.</p>
             </div>
           )}
         </Card>

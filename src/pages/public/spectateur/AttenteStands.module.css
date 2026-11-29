@@ -1,0 +1,12 @@
+/* Attente aux stands, téléphone du spectateur (maquette validée le 29/11/2026) */
+.boite { border-radius: 16px; padding: 10px 12px; display: grid; gap: 6px; font-size: 13px; margin-top: 12px; }
+.titre { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--nv-mu); }
+.ligne { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.nom { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.temps { color: var(--brand); white-space: nowrap; }
+.mu { color: var(--nv-mu); font-weight: 500; }
+.niveau { border-radius: 6px; padding: 1px 8px; font-weight: 700; white-space: nowrap; }
+.calme { background: var(--brand-light); color: var(--brand-dark); }
+.anime { background: var(--coral-light); color: var(--coral-dark); }
+.tres { background: var(--red-light); color: var(--red-dark); }
+.note { font-size: 12px; color: var(--nv-mu); }

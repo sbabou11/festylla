@@ -12,6 +12,7 @@
 const ROUTES = {
   'analyse-xlsx':      () => require('./_routes/analyse-xlsx'),
   'archive-file':      () => require('./_routes/archive-file'),
+  attente:             () => require('./_routes/attente'),
   audit:               () => require('./_routes/audit'),
   billets:             () => require('./_routes/billets'),
   borne:               () => require('./_routes/borne'),
