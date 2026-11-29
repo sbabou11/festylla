@@ -16,7 +16,10 @@ import {
   Wallet, Clock, Bookmark, CalendarDays, UtensilsCrossed,
   Plus, Minus, Undo2, ShoppingBag, ChevronRight, ChevronLeft, Mic, KeyRound, CreditCard, Lock, CheckCircle2, ArrowLeft, Globe, Banknote, Heart, UserRound,
   QrCode, MoreHorizontal, Euro, X, Check, Delete, ArrowLeftRight, Moon, Watch,
+  SlidersHorizontal, Leaf, Sprout, BadgeCheck, Info,
 } from 'lucide-react'
+import { REGIMES, regimesDe, passeFiltres, nbFiltres, lireFiltres, garderFiltres, MENTION_INDICATIVE } from '../../menu/regimes'
+import { ALLERGENES_UE, labelAllergene } from '../../utils/allergenes'
 import clsx from 'clsx'
 import { db, auth } from '../../firebase/config'
 import { watchProgramme } from '../../programme/watchProgramme'
@@ -429,6 +432,16 @@ export default function SoldePage({ demo = null }) {
   const [sugEtape, setSugEtape] = useState(null)
   const [refusEtapes, setRefusEtapes] = useState({})
   const [pourOuvert, setPourOuvert] = useState(false)
+  // Filtres alimentaires (maquette validée le 29/11/2026) : gardés sur ce téléphone seulement
+  const [filtres, setFiltresBruts] = useState(lireFiltres)
+  const [filtresOuvert, setFiltresOuvert] = useState(false)
+  const setFiltres = (f) => { setFiltresBruts(f); garderFiltres(f) }
+  const basculeRegime = (code) => setFiltres({ ...filtres, regimes: filtres.regimes.includes(code) ? filtres.regimes.filter(x => x !== code) : [...filtres.regimes, code] })
+  const retirerSans = (code) => setFiltres({ ...filtres, sans: filtres.sans.filter(x => x !== code) })
+  const ajouterSans = (code) => { if (code && !filtres.sans.includes(code)) setFiltres({ ...filtres, sans: [...filtres.sans, code] }) }
+  const nbF = nbFiltres(filtres)
+  const itemsVus = cat ? cat.items.filter(m => passeFiltres(m, filtres)) : []
+  const masques = cat ? cat.items.length - itemsVus.length : 0
   // La suggestion s'efface d'elle-même après 6 secondes : la ligne d'étape revient
   useEffect(() => {
     if (sugEtape == null) return
@@ -447,6 +460,26 @@ export default function SoldePage({ demo = null }) {
     setRayonId(r.id); setCatKey(suggestion ? categorieSuggeree(r) : null); setSugEtape(null)
     window.scrollTo(0, 0)
   }
+
+  const boutonFiltres = (
+    <button type="button" className={clsx('nv-pill nv-press', sp.btnFiltres)} onClick={() => setFiltresOuvert(true)} aria-haspopup="dialog"
+      aria-label={`Filtres alimentaires${nbF ? `, ${nbF} actif${nbF > 1 ? 's' : ''}` : ''}`}>
+      <SlidersHorizontal size={18} aria-hidden="true" /> Filtres{nbF > 0 && <b className={sp.nbFiltres}>{nbF}</b>}
+    </button>
+  )
+  const etiquettesFiltres = (<>
+    {REGIMES.filter(g => filtres.regimes.includes(g.code)).map(g => (
+      <button key={g.code} type="button" className={clsx(sp.chipFiltre, sp.chipRegime)} onClick={() => basculeRegime(g.code)} aria-label={`Retirer le filtre ${g.label}`}>
+        {g.label} <X size={14} aria-hidden="true" />
+      </button>
+    ))}
+    {filtres.sans.map(code => (
+      <button key={code} type="button" className={sp.chipFiltre} onClick={() => retirerSans(code)} aria-label={`Retirer le filtre sans ${labelAllergene(code)}`}>
+        Sans {labelAllergene(code).toLowerCase()} <X size={14} aria-hidden="true" />
+      </button>
+    ))}
+  </>)
+  const ICONES_REGIME = { vege: Leaf, vegan: Sprout, halal: BadgeCheck }
 
   // Commande en ligne (lot 4) : donne un code à taper sur la borne. Rien n'est débité ici :
   // le solde l'est à la borne, au prix de la carte, quand les tickets sortent.
@@ -1308,12 +1341,15 @@ export default function SoldePage({ demo = null }) {
               )}
               {/* Au-delà de 3 catégories : liste déroulante (règle du 28/11/2026) */}
               {rayon && rayon.cats.length > 3 && (
-                <label className={sp.filtreBr}>
-                  <span className={sp.pourLab}>Catégorie</span>
-                  <select className={sp.pourSelect} value={cat?.key ?? ''} onChange={e => setCatKey(e.target.value)}>
-                    {rayon.cats.map(c => <option key={c.key} value={c.key}>{c.nom}</option>)}
-                  </select>
-                </label>
+                <div className={sp.catFiltres}>
+                  <label className={sp.filtreBr}>
+                    <span className={sp.pourLab}>Catégorie</span>
+                    <select className={sp.pourSelect} value={cat?.key ?? ''} onChange={e => setCatKey(e.target.value)}>
+                      {rayon.cats.map(c => <option key={c.key} value={c.key}>{c.nom}</option>)}
+                    </select>
+                  </label>
+                  {boutonFiltres}
+                </div>
               )}
               {rayon && rayon.cats.length > 1 && rayon.cats.length <= 3 && (
                 <div className={clsx('nv-pills', sp.pillsWrap)} role="group" aria-label="Catégories">
@@ -1329,11 +1365,20 @@ export default function SoldePage({ demo = null }) {
                   })}
                 </div>
               )}
-              {cat ? (
-                /* Cartes cliquables comme à la borne (23/11/2026, maquette validée) : toucher la carte
-                   ouvre la fiche, « + » ajoute, puis « − » et la quantité apparaissent */
+              {cat && (
+                <div className={sp.filtresActifs}>
+                  {!(rayon && rayon.cats.length > 3) && boutonFiltres}
+                  {etiquettesFiltres}
+                </div>
+              )}
+              {cat ? (<>
+                {/* Cartes cliquables comme à la borne (23/11/2026, maquette validée) : toucher la carte
+                   ouvre la fiche, « + » ajoute, puis « − » et la quantité apparaissent */}
                 <section className={clsx(sp.menuGrid, sp.mt12, 'nv-st')} aria-label={cat.nom}>
-                  {cat.items.map(m => {
+                  {itemsVus.length === 0 && (
+                    <div className={clsx('nv-card nv-pad', sp.filtresVide)}>Aucun article de cette catégorie ne correspond à vos filtres.</div>
+                  )}
+                  {itemsVus.map(m => {
                     const stock = m.stock || 0
                     const q = qtys[m.id] || 0
                     const photo = m.photoUrl || m.image
@@ -1355,6 +1400,12 @@ export default function SoldePage({ demo = null }) {
                           {stock === 0 && <span className={sp.mTag}>Rupture</span>}
                           {stock > 0 && stock <= 10 && <span className={clsx(sp.mTag, sp.mTagLow)}>{stock} restant{stock > 1 ? 's' : ''}</span>}
                           {q > 0 && <span className={clsx(sp.mQty, 'nv-pop')} key={q}>{q}</span>}
+                          {regimesDe(m).length > 0 && (
+                            <span className={clsx(sp.mRegimes, q > 0 && sp.mRegimesBas)}>
+                              {regimesDe(m).includes('vegan') ? <span>Végan</span> : regimesDe(m).includes('vege') ? <span>Végé</span> : null}
+                              {regimesDe(m).includes('halal') && <span className={sp.mHalal}>Halal</span>}
+                            </span>
+                          )}
                           <span className={sp.mName}>{m.nom}</span>
                           <span className={sp.mPrice}>{fmt(m.prix || 0)}</span>
                         </button>
@@ -1369,7 +1420,14 @@ export default function SoldePage({ demo = null }) {
                     )
                   })}
                 </section>
-              ) : (
+                {masques > 0 && (
+                  <p className={clsx('nv-mu', sp.filtresMasques)}>
+                    {masques} article{masques > 1 ? 's' : ''} masqué{masques > 1 ? 's' : ''} par vos filtres ·{' '}
+                    <button type="button" className={sp.lienBtn} onClick={() => setFiltres({ regimes: [], sans: [] })}>Tout afficher</button>
+                  </p>
+                )}
+                {nbF > 0 && <p className={clsx('nv-mu', sp.filtresNote)}><Info size={14} aria-hidden="true" /> {MENTION_INDICATIVE}</p>}
+              </>) : (
                 <div className="nv-card nv-pad">
                   <Empty icon={UtensilsCrossed} title="La carte n'est pas encore disponible">Les plats et boissons apparaîtront ici dès leur mise en ligne.</Empty>
                 </div>
@@ -1522,6 +1580,50 @@ export default function SoldePage({ demo = null }) {
               aria-label={`Obtenir mon code, ${cartItems.reduce((a, i) => a + i.qty, 0)} article(s), ${fmt(cartTotal)}`}>
               {resaLoading ? 'Création du code…' : <>Obtenir mon code · {cartItems.reduce((a, i) => a + i.qty, 0) > 1 ? `${cartItems.reduce((a, i) => a + i.qty, 0)} articles · ` : ''}{fmt(cartTotal)}</>}
             </button>}
+          </div>
+        </div>
+      )}
+
+      {/* Filtres alimentaires (maquette validée le 29/11/2026) : régime en boutons, allergènes en liste déroulante */}
+      {filtresOuvert && tab === 'reserver' && (
+        <div className={sp.scrim} onMouseDown={e => { if (e.target === e.currentTarget) setFiltresOuvert(false) }}>
+          <div className={clsx(sp.sheet, 'nv-up')} role="dialog" aria-modal="true" aria-labelledby="filtres-titre">
+            <span className={sp.grab} aria-hidden="true" />
+            <h2 id="filtres-titre" className={sp.sheetTitle}>Filtres</h2>
+            <span id="filtres-regime" className={sp.pourLab}>Régime</span>
+            <div className={clsx('nv-pills', sp.pillsWrap, sp.mt8)} role="group" aria-labelledby="filtres-regime">
+              {REGIMES.map(g => {
+                const Icon = ICONES_REGIME[g.code]
+                return (
+                  <button key={g.code} type="button" className={clsx('nv-pill nv-press', sp.pillIc)} aria-pressed={filtres.regimes.includes(g.code)} onClick={() => basculeRegime(g.code)}>
+                    <Icon size={18} aria-hidden="true" /> {g.label}
+                  </button>
+                )
+              })}
+            </div>
+            <label className={clsx(sp.filtreBr, sp.mt12)}>
+              <span className={sp.pourLab}>Sans ces allergènes</span>
+              <select className={sp.pourSelect} value="" onChange={e => ajouterSans(e.target.value)}>
+                <option value="">Ajouter un allergène…</option>
+                {ALLERGENES_UE.filter(a => !filtres.sans.includes(a.code)).map(a => <option key={a.code} value={a.code}>{a.label}</option>)}
+              </select>
+            </label>
+            {filtres.sans.length > 0 && (
+              <div className={sp.filtresActifs}>
+                {filtres.sans.map(code => (
+                  <button key={code} type="button" className={sp.chipFiltre} onClick={() => retirerSans(code)} aria-label={`Retirer le filtre sans ${labelAllergene(code)}`}>
+                    Sans {labelAllergene(code).toLowerCase()} <X size={14} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="nv-mu">{MENTION_INDICATIVE}<br/>Vos filtres restent sur ce téléphone, ils ne sont envoyés nulle part.</p>
+            <div className={sp.filtresActions}>
+              <button type="button" className="nv-btn-sec nv-press" onClick={() => setFiltres({ regimes: [], sans: [] })} disabled={!nbF}>Tout effacer</button>
+              <button type="button" className="nv-btn nv-press" onClick={() => setFiltresOuvert(false)}>
+                {cat ? `Voir ${itemsVus.length} article${itemsVus.length > 1 ? 's' : ''}` : 'Fermer'}
+              </button>
+            </div>
           </div>
         </div>
       )}

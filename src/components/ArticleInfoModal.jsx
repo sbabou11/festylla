@@ -16,6 +16,7 @@ import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Info, AlertTriangle, Minus, Plus } from 'lucide-react'
 import { ALLERGENES_BY_CODE, labelAllergene } from '../utils/allergenes'
+import { REGIMES, regimesDe } from '../menu/regimes'
 import s from './ArticleInfoModal.module.css'
 import useRetourFerme from '../hooks/useRetourFerme'
 
@@ -38,6 +39,7 @@ export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty
   const allergenesCustom = Array.isArray(item.allergenesCustom) ? item.allergenesCustom : []
   const hasAllergenes = allergenes.length > 0 || allergenesCustom.length > 0
   const hasDescription = item.description && item.description.trim().length > 0
+  const regimes = regimesDe(item)   // filtres alimentaires (29/11/2026) : déclaré par le stand
   const placeholderHue = (item.nom || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 360
   const max = Math.max(0, maxAdd)
   const qte = Math.min(n, Math.max(1, max))
@@ -74,6 +76,17 @@ export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty
             </div>
           )}
 
+          {regimes.length > 0 && (
+            <div className={s.block}>
+              <div className={s.label}>Régime</div>
+              <div className={s.tags}>
+                {REGIMES.filter(g => regimes.includes(g.code)).map(g => (
+                  <span key={g.code} className={s.tag}>{g.label}{g.code === 'halal' && item.halalCertificateur ? ` · ${item.halalCertificateur}` : ''}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {hasAllergenes && (
             <div className={s.block}>
               <div className={s.label}><AlertTriangle size={11} aria-hidden="true" /> Allergènes</div>
@@ -89,6 +102,10 @@ export default function ArticleInfoModal({ item, onClose, onAdd = null, onAddQty
 
           {!hasDescription && !hasAllergenes && (
             <div className={s.empty}>Aucune information de composition renseignée.</div>
+          )}
+
+          {(hasAllergenes || regimes.length > 0) && (
+            <div className={s.empty}>Déclaré par le stand. Liste indicative : en cas d'allergie, vérifiez au stand.</div>
           )}
 
           {onAddQty && (

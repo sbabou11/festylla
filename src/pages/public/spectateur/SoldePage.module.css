@@ -406,3 +406,23 @@
 .sugLigne > span { flex: 1; min-width: 0; }
 .sugLigne .sugGo { flex: none; padding: 8px 14px; border-radius: 10px; font-size: 13px; }
 .sugLigne .sugNo { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 10px; display: grid; place-items: center; }
+
+/* ── Filtres alimentaires (maquette validée le 29/11/2026) ── */
+.catFiltres { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.btnFiltres:global(.nv-pill) { height: 46px; border-radius: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.nbFiltres { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--brand, #0E8C8C); color: #FFFFFF; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+.filtresActifs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.filtresActifs:empty { display: none; }
+.chipFiltre { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 8px 0 12px; border-radius: 99px; border: 0; background: var(--amber-light, #FDF0E0); color: var(--amber, #8A5A12); font: 600 13px 'Inter', system-ui, sans-serif; cursor: pointer; }
+.chipRegime { background: var(--brand-light, #E2F4EE); color: var(--brand, #0B6B5E); }
+.mRegimes { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; pointer-events: none; }
+.mRegimes span { height: 22px; padding: 0 6px; border-radius: 8px; background: rgba(0,0,0,.55); color: #BFF0D8; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; }
+.mRegimes .mHalal { color: #FFE3A3; }
+.filtresVide { grid-column: 1 / -1; }
+.filtresMasques { margin: 10px 2px 0; }
+.filtresNote { margin: 8px 2px 0; font-size: 12px; display: flex; gap: 6px; align-items: flex-start; }
+.filtresNote svg { flex: none; margin-top: 2px; }
+.lienBtn { border: 0; background: none; padding: 0; color: var(--brand, #0E8C8C); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.filtresActions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+.mt8 { margin-top: 8px; }
+.mRegimesBas { top: 40px; }   /* sous la pastille de quantité */

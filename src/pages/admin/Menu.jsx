@@ -273,6 +273,7 @@ export default function Menu() {
   const startNewItem = () => {
     setItemForm({
       nom:'', prix:0, stock:100, cat: categories[0]?.nom || '', typeConsommation:'', alcool: false, ecocup: false,
+      vege: false, vegan: false, halal: false, halalCertificateur: '',
       description: '', allergenes: [], allergenesCustom: [], standId: stands.length === 1 ? stands[0].id : '',
     })
     setItemTried(false)
@@ -284,6 +285,7 @@ export default function Menu() {
     setItemForm({
       nom:m.nom, prix:((m.prix||0)/100), stock:m.stock||0, cat:m.cat,
       seuilAlerte:m.seuilAlerte??10, typeConsommation:m.typeConsommation||'', alcool: m.alcool === true, ecocup: m.ecocup === true,
+      vege: m.vege === true || m.vegan === true, vegan: m.vegan === true, halal: m.halal === true, halalCertificateur: m.halalCertificateur || '',
       description: m.description || '',
       allergenes: Array.isArray(m.allergenes) ? m.allergenes : [],
       allergenesCustom: Array.isArray(m.allergenesCustom) ? m.allergenesCustom : [],
@@ -310,6 +312,11 @@ export default function Menu() {
         alcool: itemForm.alcool === true,
         // 28/11/2026 : servi dans un gobelet consigné (Stands › Écocup)
         ecocup: itemForm.ecocup === true,
+        // 29/11/2026 : régime déclaré par le stand (filtres alimentaires) ; halal seulement avec un certificateur
+        vege: itemForm.vege === true || itemForm.vegan === true,
+        vegan: itemForm.vegan === true,
+        halal: itemForm.halal === true && !!(itemForm.halalCertificateur || '').trim(),
+        halalCertificateur: itemForm.halal === true ? (itemForm.halalCertificateur || '').trim().slice(0, 80) : '',
         description: (itemForm.description || '').trim(),
         allergenes: Array.isArray(itemForm.allergenes) ? itemForm.allergenes : [],
         allergenesCustom: Array.isArray(itemForm.allergenesCustom)
@@ -733,6 +740,29 @@ export default function Menu() {
                     rows={2}
                   />
                 </label>
+
+                {/* Régime déclaré par le stand (filtres alimentaires, maquette validée le 29/11/2026) */}
+                <div className={s.field}>
+                  <span className={s.label}>Régime (déclaré par le stand)</span>
+                  <label className={s.checkAlcool}>
+                    <input type="checkbox" checked={itemForm.vege === true || itemForm.vegan === true} disabled={itemForm.vegan === true}
+                      onChange={e => setItemForm(f => ({ ...f, vege: e.target.checked }))}/>
+                    <span><b>Végétarien</b><br/><small>Ni viande ni poisson.</small></span>
+                  </label>
+                  <label className={s.checkAlcool}>
+                    <input type="checkbox" checked={itemForm.vegan === true} onChange={e => setItemForm(f => ({ ...f, vegan: e.target.checked, vege: e.target.checked ? true : f.vege }))}/>
+                    <span><b>Végan</b><br/><small>Aucun produit animal (ni lait, ni œuf, ni miel). Coche aussi Végétarien.</small></span>
+                  </label>
+                  <label className={s.checkAlcool}>
+                    <input type="checkbox" checked={itemForm.halal === true} onChange={e => setItemForm(f => ({ ...f, halal: e.target.checked }))}/>
+                    <span><b>Halal</b><br/><small>Seulement si le stand a une certification. Sans le nom de l'organisme, la mention n'est pas affichée.</small></span>
+                  </label>
+                  {itemForm.halal === true && (
+                    <input className={s.input} value={itemForm.halalCertificateur || ''} maxLength={80}
+                      onChange={e => setItemForm(f => ({ ...f, halalCertificateur: e.target.value }))}
+                      placeholder="Organisme certificateur" aria-label="Organisme certificateur halal"/>
+                  )}
+                </div>
 
                 {/* Allergènes UE — cases à cocher en grille */}
                 <div className={s.field}>
