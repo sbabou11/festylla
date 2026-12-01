@@ -16,9 +16,10 @@ import useAppStore   from '../../store/useAppStore'
 import useEventStore from '../../store/useEventStore'
 import { fmt } from '../../utils/helpers'
 import { friendlyError } from '../../utils/errors'
-import { Plus, Trash2, Pencil, X, Save, PackagePlus, FileSpreadsheet, GripVertical, ChevronUp, ChevronDown, Store, Layers, AlertTriangle, Tag } from 'lucide-react'
+import { Plus, Trash2, Pencil, X, Save, PackagePlus, FileSpreadsheet, GripVertical, ChevronUp, ChevronDown, Store, Layers, AlertTriangle, Tag, Check } from 'lucide-react'
 import { watchCarte, saveRayons, saveStands, saveEcocup, newId, standLabel } from '../../menu/carte'
-import { Button, Card, Badge, Tabs, Empty, Dialog, Field, focusFirstInvalid, toast } from '../../ui'
+import { Button, Card, Badge, Tabs, Empty, Dialog, Field, HoldButton, focusFirstInvalid, toast } from '../../ui'
+import { commandesEnAttenteDe } from '../../firebase/service'
 import s from './menu/menu.module.css'
 import MenuItemPhoto from '../../components/MenuItemPhoto'
 import MenuImportDialog from './menu/MenuImportDialog'
@@ -72,6 +73,8 @@ export default function Menu() {
 
   // ── Articles ─────────────────────────────────────────────────────
   const [editingItem, setEditingItem] = useState(null)
+  // Suppression sûre d'un article (maquette validée le 01/12/2026) : { item, attente: null|n, busy }
+  const [suppr, setSuppr] = useState(null)
   const [importing,   setImporting]   = useState(false)
   const [itemForm,    setItemForm]    = useState({ nom:'', prix:0, stock:100, cat:'', typeConsommation:'' })
   const [savingItem,  setSavingItem]  = useState(false)
@@ -301,6 +304,42 @@ export default function Menu() {
     setEditingItem(m.id)
   }
 
+  const ouvrirSuppression = async (item) => {
+    if (!item) return
+    setSuppr({ item, attente: null, busy: false })
+    try {
+      const n = await commandesEnAttenteDe(item.id, currentEventId)
+      setSuppr(x => x && x.item.id === item.id ? { ...x, attente: n } : x)
+    } catch (e) {
+      setSuppr(null)
+      toast.error(friendlyError(e, "Impossible de vérifier les commandes en attente. Réessayez."))
+    }
+  }
+  const confirmerSuppression = async () => {
+    const item = suppr?.item
+    if (!item) return
+    setSuppr(x => ({ ...x, busy: true }))
+    try {
+      await deleteMenuItem(item.id)
+      setSuppr(null)
+      setEditingItem(null)
+      toast.success(`« ${item.nom} » supprimé`)
+    } catch (e) {
+      setSuppr(x => x && { ...x, busy: false })
+      toast.error(friendlyError(e, `« ${item.nom} » n'a pas été supprimé.`))
+    }
+  }
+  const stockAZero = async () => {
+    const item = suppr?.item
+    if (!item) return
+    try {
+      await updateMenuItem(item.id, { stock: 0 })
+      setItemForm(f => ({ ...f, stock: 0 }))
+      setSuppr(null)
+      toast.success(`Stock de « ${item.nom} » mis à 0 : la vente est arrêtée`)
+    } catch (e) { toast.error(friendlyError(e, "Le stock n'a pas été changé.")) }
+  }
+
   const saveItem = async () => {
     if (!itemForm.nom.trim()) { setItemTried(true); focusFirstInvalid(itemFormRef.current); return }
     setSavingItem(true)
@@ -427,8 +466,6 @@ export default function Menu() {
           onClick={() => openRestock(m)}>Stock</Button>
         <Button variant="ghost" size="sm" icon={Pencil} iconOnly aria-label={`Modifier ${m.nom}`}
           onClick={() => startEditItem(m)}/>
-        <Button variant="danger" size="sm" icon={Trash2} iconOnly aria-label={`Supprimer ${m.nom}`}
-          onClick={() => deleteMenuItem(m.id)}/>
       </div>
     </div>
   )
@@ -837,6 +874,20 @@ export default function Menu() {
                   </Button>
                   <Button variant="secondary" icon={X} onClick={() => questionArticle.demander(() => setEditingItem(null))}>Annuler</Button>
                 </div>
+
+                {/* Zone de danger (01/12/2026) : on supprime seulement depuis la fiche */}
+                {editingItem !== 'new' && menu.some(m => m.id === editingItem) && (
+                  <div className={s.dangerZone}>
+                    <span className={s.dangerLabel}>Zone de danger</span>
+                    <div className={s.dangerRow}>
+                      <div>
+                        <b>Supprimer cet article</b>
+                        <small>Il disparaît de la carte, de la borne et des téléphones. Les ventes déjà faites restent dans l'historique.</small>
+                      </div>
+                      <Button variant="danger" icon={Trash2} onClick={() => ouvrirSuppression(menu.find(m => m.id === editingItem))}>Supprimer l'article…</Button>
+                    </div>
+                  </div>
+                )}
               </div>
             </Card>
           )}
@@ -883,6 +934,60 @@ export default function Menu() {
           )}
         </div>
       )}
+
+      {/* Suppression sûre d'un article (01/12/2026) */}
+      <Dialog
+        open={!!suppr && suppr.attente !== null && suppr.attente === 0}
+        onClose={() => !suppr?.busy && setSuppr(null)}
+        title={`Supprimer « ${suppr?.item.nom || ''} » ?`}
+        footer={<>
+          <Button variant="secondary" onClick={() => setSuppr(null)} disabled={suppr?.busy}>Garder l'article</Button>
+          <HoldButton tone="danger" icon={Trash2} duration={3000} disabled={suppr?.busy} onConfirm={confirmerSuppression}>
+            Maintenir 3 s pour supprimer l'article
+          </HoldButton>
+        </>}
+      >
+        {suppr && (
+          <div className={s.dialogStack}>
+            <div>
+              <span className={s.label}>Sera effacé</span>
+              <ul className={s.effaceListe}>
+                <li><X size={14} aria-hidden="true"/> La fiche : nom, prix, composition, allergènes</li>
+                {(suppr.item.photoPath || suppr.item.photoUrl) && <li><X size={14} aria-hidden="true"/> La photo</li>}
+                {(suppr.item.stock || 0) > 0 && <li><X size={14} aria-hidden="true"/> Le stock restant : {suppr.item.stock}</li>}
+              </ul>
+            </div>
+            <div>
+              <span className={s.label}>Reste</span>
+              <ul className={clsx(s.effaceListe, s.resteListe)}>
+                <li><Check size={14} aria-hidden="true"/> Les ventes déjà faites (historique, rapports, clôture de caisse)</li>
+              </ul>
+            </div>
+            <p className={s.conseil}>Pour arrêter la vente sans rien effacer, mettez plutôt le stock à 0.</p>
+          </div>
+        )}
+      </Dialog>
+      <Dialog
+        open={!!suppr && suppr.attente > 0}
+        onClose={() => setSuppr(null)}
+        title={`Impossible de supprimer « ${suppr?.item.nom || ''} »`}
+        footer={<>
+          <Button variant="secondary" onClick={() => setSuppr(null)}>Fermer</Button>
+          {(suppr?.item.stock || 0) > 0 && <Button onClick={stockAZero}>Mettre le stock à 0</Button>}
+        </>}
+      >
+        {suppr && (
+          <div className={s.dialogStack}>
+            <p className={s.conseil}>
+              <AlertTriangle size={16} aria-hidden="true"/>{' '}
+              <span><b>{plural(suppr.attente, 'commande payée')} {suppr.attente > 1 ? 'attendent' : 'attend'} encore cet article</b> (pas encore {suppr.attente > 1 ? 'retirées' : 'retirée'}).</span>
+            </p>
+            <p className={s.dialogText}>
+              <b>Que faire :</b> {(suppr.item.stock || 0) > 0 ? 'mettez le stock à 0 pour arrêter la vente tout de suite. ' : ''}Une fois ces commandes retirées ou remboursées, vous pourrez supprimer l'article.
+            </p>
+          </div>
+        )}
+      </Dialog>
 
       {/* Confirmation suppression catégorie */}
       <Dialog

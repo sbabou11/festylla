@@ -690,6 +690,21 @@ export const updateMenuItem = async (id, patch) => {
   await updateDoc(doc(db, 'events', getEventId(), 'menu', id), patch)
   await audit('MODIF_ARTICLE', { articleId: id, patch: JSON.stringify(patch).slice(0, 200), userType: 'staff', label: `Modification article #${id}` })
 }
+/**
+ * Suppression sûre d'un article (01/12/2026) : commandes payées qui attendent encore cet article
+ * (commandes pas encore retirées, commandes du téléphone en préparation). Tant qu'il y en a,
+ * l'article ne se supprime pas : on met plutôt son stock à 0.
+ */
+export const commandesEnAttenteDe = async (itemId, evId = null) => {
+  const eventId = evId || getEventId()
+  const [cmds, resas] = await Promise.all([
+    getDocs(query(collection(db, 'events', eventId, 'commandes'), where('status', 'in', ['pending', 'ready']))),
+    getDocs(query(collection(db, 'events', eventId, 'reservations'), where('status', 'in', ['pending', 'processing', 'ready']))),
+  ])
+  const avecArticle = (d) => (d.data().items || []).some(i => i && i.id === itemId)
+  return cmds.docs.filter(d => d.data().paid && !d.data().refunded && avecArticle(d)).length + resas.docs.filter(avecArticle).length
+}
+
 export const deleteMenuItem = async (id) => {
   await audit('SUPPRESSION_ARTICLE', { articleId: id, userType: 'staff', label: `Suppression article #${id}` })
   // Supprime la photo associée si présente pour éviter les orphelins Storage
