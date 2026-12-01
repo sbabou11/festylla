@@ -695,6 +695,24 @@ export const updateMenuItem = async (id, patch) => {
  * (commandes pas encore retirées, commandes du téléphone en préparation). Tant qu'il y en a,
  * l'article ne se supprime pas : on met plutôt son stock à 0.
  */
+/**
+ * Suppression sûre d'un compte spectateur (01/12/2026) : seulement un compte sans argent ni opération
+ * (compte d'essai, doublon). Renvoie { solde, operations, billet } pour expliquer un refus.
+ * Les opérations sont des pièces comptables : le compte part avec les données de l'événement.
+ */
+export const etatSuppressionCompte = async (spec, evId = null) => {
+  const eventId = evId || getEventId()
+  const ops = await getDocs(query(collection(db, 'events', eventId, 'transactions'), where('specId', '==', spec.id)))
+  return { solde: Number(spec.solde) || 0, operations: ops.size, billet: !!(spec.billet && !spec.billet.annule && !spec.billet.sansCompte) }
+}
+export const supprimerCompteVide = async (spec, evId = null) => {
+  const eventId = evId || getEventId()
+  const e = await etatSuppressionCompte(spec, eventId)
+  if (e.solde !== 0 || e.operations > 0 || e.billet) throw new Error("Ce compte a de l'argent, des opérations ou un billet : il ne peut pas être supprimé.")
+  await deleteDoc(doc(db, 'events', eventId, 'spectateurs', spec._docId))
+  await audit('SPECTATEUR_SUPPRIME', { specId: spec.id, userType: 'admin', label: `Compte ${spec.id} (${spec.nom || '—'}) supprimé : compte sans argent ni opération` })
+}
+
 export const commandesEnAttenteDe = async (itemId, evId = null) => {
   const eventId = evId || getEventId()
   const [cmds, resas] = await Promise.all([

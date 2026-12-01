@@ -169,3 +169,19 @@
   .clear { width: var(--touch); height: var(--touch); right: 0; }
   .mono, .label { font-size: var(--fs-12); }
 }
+
+/* Suppression sûre d'un compte (01/12/2026) */
+.dangerZone { margin-top: var(--space-4); border: 1.5px solid #E9A19C; border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
+.dangerLabel { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--red-dark); margin-bottom: 6px; }
+.dangerRow { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.dangerRow > div { flex: 1; min-width: 200px; }
+.dangerRow small { display: block; font-size: var(--fs-13); color: var(--muted); }
+.suppr { display: grid; gap: var(--space-2); }
+.supprListe { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: grid; gap: 4px; font-size: var(--fs-13); }
+.supprListe li { display: flex; gap: 8px; align-items: flex-start; }
+.supprListe li svg { flex: none; margin-top: 2px; color: var(--red); }
+.supprOk li svg { color: var(--green); }
+.supprRefus { display: flex; gap: 10px; align-items: flex-start; background: var(--gold-light); color: var(--gold-dark); border-radius: var(--radius); padding: 10px 12px; font-size: var(--fs-13); line-height: 1.45; }
+.supprRefus svg { flex: none; margin-top: 2px; }
+.supprRefus p { margin: 0 0 4px; }
+.supprRefus p:last-child { margin: 0; }

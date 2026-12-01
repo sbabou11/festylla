@@ -11,11 +11,11 @@ import useAuthStore from '../../store/useAuthStore'
 import { fmt } from '../../utils/helpers'
 import { friendlyError } from '../../utils/errors'
 import QrCode from '../../components/QrCode'
-import { Trash2, Pencil, Search, SearchX, X, Save, Plus, Minus, Users, Lock, ChevronRight } from 'lucide-react'
+import { Trash2, Pencil, Search, SearchX, X, Save, Plus, Minus, Users, Lock, ChevronRight, Check, Download, AlertTriangle, History } from 'lucide-react'
 import { db } from '../../firebase/config'
-import { doc, deleteDoc, updateDoc } from 'firebase/firestore'
+import { doc, updateDoc } from 'firebase/firestore'
 import { Button, Badge, Stat, Table, Empty, Dialog, Sheet, HoldButton, Tabs, toast } from '../../ui'
-import { corrigerSolde } from '../../firebase/service'
+import { corrigerSolde, etatSuppressionCompte, supprimerCompteVide } from '../../firebase/service'
 import s from './spectateurs/spectateurs.module.css'
 import useEventStore from '../../store/useEventStore'
 import QRCode from 'qrcode'
@@ -53,7 +53,8 @@ export default function Spectateurs({ onNavigate }) {
   const [corrMotif, setCorrMotif] = useState('')
   const [saving, setSaving]     = useState(false)
   const [deleting, setDeleting] = useState(null)
-  const [pendingDel, setPendingDel] = useState(null)  // spectateur à supprimer (remplace window.confirm)
+  // Suppression sûre (maquette validée le 01/12/2026) : { spec, etat: null | { solde, operations, billet } }
+  const [pendingDel, setPendingDel] = useState(null)
   // Téléphone (20/11/2026) : une ligne par spectateur, les actions passent dans une feuille du bas.
   // On garde l'identifiant, pas l'objet : le solde affiché dans la feuille reste à jour.
   const { isMobile } = useBreakpoint()
@@ -107,6 +108,28 @@ export default function Spectateurs({ onNavigate }) {
     finally { setSaving(false) }
   }
 
+  const ouvrirSuppression = async (sp) => {
+    setPendingDel({ spec: sp, etat: null })
+    try {
+      const etat = await etatSuppressionCompte(sp, currentEventId)
+      setPendingDel(x => x && x.spec.id === sp.id ? { ...x, etat } : x)
+    } catch (e) {
+      setPendingDel(null)
+      toast.error(friendlyError(e, 'Impossible de vérifier ce compte. Réessayez.'))
+    }
+  }
+  // Copie de la fiche avant suppression (aucune clé d'accès dedans)
+  const telechargerCopie = (sp) => {
+    const lignes = [['Numéro', sp.id], ['Nom', sp.nom || ''], ['E-mail', sp.email || ''], ['Téléphone', sp.telephone || sp.tel || ''],
+      ['Solde', ((sp.solde || 0) / 100).toFixed(2).replace('.', ',')], ['Créé le', sp.createdAt?.toDate ? sp.createdAt.toDate().toLocaleString('fr-FR') : (sp.date || '')]]
+    const csv = '\uFEFF' + lignes.map(l => l.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n')
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    a.download = `compte-${sp.id}.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+
   const handleDelete = async (s) => {
     setPendingDel(null)
     // Garde-fou : seuls les admins peuvent supprimer
@@ -117,7 +140,8 @@ export default function Spectateurs({ onNavigate }) {
     if (!currentEventId) { toast.error("Aucun événement sélectionné."); return }
     setDeleting(s.id)
     try {
-      await deleteDoc(doc(db, 'events', currentEventId, 'spectateurs', s._docId))
+      await supprimerCompteVide(s, currentEventId)
+      setEditing(null)
       toast.success(`Compte de ${s.nom} supprimé`)
     } catch (e) {
       toast.error(friendlyError(e, `Le compte de ${s.nom} n'a pas été supprimé.`), { action: { label: 'Réessayer', onClick: () => handleDelete(s) } })
@@ -151,8 +175,6 @@ export default function Spectateurs({ onNavigate }) {
         {canEdit && (
           <>
             <Button variant="secondary" size="sm" icon={Pencil} onClick={() => startEdit(sp)}>Modifier</Button>
-            <Button variant="danger" size="sm" icon={Trash2} iconOnly aria-label={`Supprimer le compte de ${sp.nom}`}
-              loading={deleting === sp.id} className={s.iconBtn} onClick={() => setPendingDel(sp)}/>
           </>
         )}
       </span>
@@ -311,8 +333,6 @@ export default function Spectateurs({ onNavigate }) {
               <>
                 <Button variant="secondary" block icon={Pencil}
                   onClick={() => { const sp = sheetSpec; setSheetId(null); startEdit(sp) }}>Modifier</Button>
-                <Button variant="danger" block icon={Trash2} loading={deleting === sheetSpec.id}
-                  onClick={() => { const sp = sheetSpec; setSheetId(null); setPendingDel(sp) }}>Supprimer ce compte</Button>
               </>
             )}
             <Button variant="ghost" block onClick={() => setSheetId(null)}>Fermer</Button>
@@ -393,24 +413,78 @@ export default function Spectateurs({ onNavigate }) {
                 La correction apparaît dans les transactions et le journal d'audit.
               </p>
             </div>
+            {/* Zone de danger (01/12/2026) : on supprime seulement depuis cette fiche */}
+            <div className={s.dangerZone}>
+              <span className={s.dangerLabel}>Zone de danger</span>
+              <div className={s.dangerRow}>
+                <div>
+                  <b>Supprimer ce compte</b>
+                  <small>Seulement un compte sans argent ni opération (compte d'essai, doublon).</small>
+                </div>
+                <Button variant="danger" icon={Trash2} loading={deleting === editing.id} disabled={saving}
+                  onClick={() => ouvrirSuppression(spectateurs.find(x => x._docId === editing._docId) || editing)}>Supprimer le compte…</Button>
+              </div>
+            </div>
             <button type="submit" hidden/>
           </form>
         )}
       </Dialog>
 
-      {/* Suppression du compte (irréversible) */}
-      <Dialog open={!!pendingDel} onClose={() => setPendingDel(null)} title="Supprimer ce compte ?"
-        footer={<>
-          <Button variant="secondary" onClick={() => setPendingDel(null)}>Annuler</Button>
-          <HoldButton tone="danger" icon={Trash2} onConfirm={() => handleDelete(pendingDel)}>Maintenir pour supprimer</HoldButton>
-        </>}>
-        {pendingDel && (
-          <p className={s.dialogText}>
-            Supprimer le compte de <b>{pendingDel.nom}</b> (<span className={s.mono}>{pendingDel.id}</span>) ?
-            Solde actuel : {fmt(pendingDel.solde || 0)}. Cette action est irréversible.
-          </p>
-        )}
-      </Dialog>
+      {/* Suppression sûre d'un compte (maquette validée le 01/12/2026) */}
+      {(() => {
+        const d = pendingDel
+        const e = d?.etat
+        const vide = e && e.solde === 0 && e.operations === 0 && !e.billet
+        return (<>
+          <Dialog open={!!d && !!e && vide} onClose={() => setPendingDel(null)} title={`Supprimer le compte « ${d?.spec.nom || ''} » ?`}
+            footer={<>
+              <Button variant="secondary" onClick={() => setPendingDel(null)}>Garder le compte</Button>
+              <HoldButton tone="danger" icon={Trash2} duration={3000} disabled={deleting === d?.spec.id} onConfirm={() => handleDelete(d.spec)}>
+                Maintenir 3 s pour supprimer le compte
+              </HoldButton>
+            </>}>
+            {d && (
+              <div className={s.suppr}>
+                <span className={s.label}>Sera effacé</span>
+                <ul className={s.supprListe}>
+                  <li><X size={14} aria-hidden="true"/> Le compte <span className={s.mono}>{d.spec.id}</span> : nom, solde à {fmt(0)}</li>
+                  <li><X size={14} aria-hidden="true"/> Son accès à l'espace spectateur (le lien ne marchera plus)</li>
+                </ul>
+                <span className={s.label}>Vérifié</span>
+                <ul className={clsx(s.supprListe, s.supprOk)}>
+                  <li><Check size={14} aria-hidden="true"/> Aucune opération (recharge, achat, remboursement, don)</li>
+                  <li><Check size={14} aria-hidden="true"/> Aucun billet</li>
+                </ul>
+                <div><Button variant="secondary" size="sm" icon={Download} onClick={() => telechargerCopie(d.spec)}>Télécharger une copie de la fiche</Button></div>
+              </div>
+            )}
+          </Dialog>
+          <Dialog open={!!d && !!e && !vide} onClose={() => setPendingDel(null)} title={`Impossible de supprimer « ${d?.spec.nom || ''} »`}
+            footer={<>
+              <Button variant="secondary" onClick={() => setPendingDel(null)}>Fermer</Button>
+              {e?.operations > 0 && canAccessPage('transactions') && (
+                <Button icon={History} onClick={() => { const q = d.spec.id; setPendingDel(null); setEditing(null); onNavigate?.('transactions', `?q=${encodeURIComponent(q)}`) }}>Voir l'historique</Button>
+              )}
+            </>}>
+            {d && e && (
+              <div className={s.suppr}>
+                <div className={s.supprRefus}>
+                  <AlertTriangle size={16} aria-hidden="true"/>
+                  <div>
+                    {e.solde !== 0 && <p><b>{e.solde > 0 ? `Il reste ${fmt(e.solde)} sur ce compte.` : `Ce compte est à ${fmt(e.solde)}.`}</b> {e.solde > 0 ? 'Cet argent appartient au client.' : 'Ce solde doit être régularisé.'}</p>}
+                    {e.operations > 0 && <p><b>{e.operations} opération{e.operations > 1 ? 's' : ''}</b> (recharges, achats…) : ce sont des pièces comptables à garder.</p>}
+                    {e.billet && <p><b>Ce compte porte un billet</b> : il sert à l'entrée et à la comptabilité de la billetterie.</p>}
+                  </div>
+                </div>
+                <p className={s.dialogText}>
+                  <b>Que faire :</b> {e.solde > 0 ? 'remboursez le solde à la billetterie si le client le demande. ' : ''}
+                  Le compte sera effacé avec les données de l'événement, 4 mois après la fin (calendrier de conservation).
+                </p>
+              </div>
+            )}
+          </Dialog>
+        </>)
+      })()}
     </div>
   )
 }

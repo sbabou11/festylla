@@ -4,6 +4,7 @@
  * Tableau du design system (cartes sur mobile), suppression confirmée par appui long.
  */
 import React, { useState, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import useAppStore from '../../store/useAppStore'
@@ -72,7 +73,9 @@ export default function Transactions({ onNavigate }) {
   const [pending,  setPending]  = useState(null)   // transaction à annuler
   const [motifAnnul, setMotifAnnul] = useState('')
   // Filtres & tri
-  const [searchDetail, setSearchDetail] = useState('')
+  // ?q=… : ouvert depuis un compte (« Voir l'historique », 01/12/2026) ou la recherche globale
+  const [params] = useSearchParams()
+  const [searchDetail, setSearchDetail] = useState(() => params.get('q') || '')
   const [filterType, setFilterType]     = useState('')
   const [filterStaff, setFilterStaff]   = useState('')
   const [sortKey, setSortKey]           = useState('date')
@@ -110,7 +113,7 @@ export default function Transactions({ onNavigate }) {
     let arr = allTx
     if (searchDetail.trim()) {
       const q = normalize(searchDetail)
-      arr = arr.filter(t => normalize(t.label).includes(q))
+      arr = arr.filter(t => normalize(t.label).includes(q) || normalize(t.specId || '').includes(q) || normalize(t.specNom || '').includes(q))
     }
     if (filterType) arr = arr.filter(t => t.type === filterType)
     if (filterStaff) arr = arr.filter(t => (t.staff || '') === filterStaff)
