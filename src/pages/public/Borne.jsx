@@ -25,12 +25,13 @@
  *   - Pas d'historique, pas d'infos personnelles affichées.
  */
 import React, { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from 'react'
-import { ArrowLeft, RefreshCw, Plus, Minus, ShoppingCart, Clock, X, Maximize2, ScanLine, KeyRound, Delete, Printer, Lock, Watch, SlidersHorizontal, Check, Info, Leaf, Sprout, BadgeCheck, Heart } from 'lucide-react'
+import { ArrowLeft, RefreshCw, Plus, Minus, ShoppingCart, Clock, X, Maximize2, ScanLine, KeyRound, Delete, Printer, Lock, Watch, SlidersHorizontal, Check, Info, Leaf, Sprout, BadgeCheck, Heart, WifiOff, Wifi, Undo2 } from 'lucide-react'
 import useKioskMode from '../../hooks/useKioskMode'
 import ArticleInfoModal from '../../components/ArticleInfoModal'
 import { createWedge } from '../../utils/scanWedge'
 import { SPEC_CODE } from '../../utils/specCode'
-import { setCurrentEvent, watchMenu, createCommande, getSettings, lireCode, utiliserCode } from '../../firebase/service'
+import { setCurrentEvent, watchMenu, createCommande, commandeEnregistree, getSettings, lireCode, utiliserCode } from '../../firebase/service'
+import { useReseau, signalerCoupure, estErreurReseau, nouvelleCle } from '../../utils/reseau'
 import { db } from '../../firebase/config'
 import { collection, doc, getDoc, onSnapshot } from 'firebase/firestore'
 import { watchCarte } from '../../menu/carte'
@@ -275,6 +276,7 @@ export default function Borne() {
       setStep(STEP.MENU)
     } catch (e) {
       console.error('Borne validateSpec:', e)
+      if (estErreurReseau(e)) signalerCoupure()
       setError(e.status ? e.message : 'Erreur de connexion. Réessayez dans un instant.')
     } finally {
       setLoading(false)
@@ -446,7 +448,9 @@ export default function Borne() {
   // Actif sur l'accueil et l'identification : présenter son QR suffit, même sans toucher l'écran.
   // Ignoré pendant la commande, pour qu'un QR présenté par erreur ne change pas de client.
   // Session perdue (20/11/2026) : le lecteur est ignoré, l'écran d'indisponibilité reste affiché.
-  const scanActive = eventReady && !loading && !sessionPerdue && (step === STEP.ACCUEIL || step === STEP.IDENTIFICATION)
+  // Réseau (amélioration 8, maquette validée le 30/11/2026) : la borne ne paie jamais hors ligne
+  const reseau = useReseau()
+  const scanActive = eventReady && !loading && !sessionPerdue && reseau.enLigne && (step === STEP.ACCUEIL || step === STEP.IDENTIFICATION)
   const validateRef = useRef(validateSpec)
   validateRef.current = validateSpec
   const benevRef = useRef(ouvrirBenevole)
@@ -508,6 +512,15 @@ export default function Borne() {
     if (ecranSessionPerdue) resetSession()
   }, [ecranSessionPerdue, resetSession])
 
+  // ─── Écran « Borne hors réseau » (amélioration 8, 30/11/2026) ─────────
+  // Remplace l'accueil et les étapes sans commande en cours (identification, code, bracelet).
+  // Jamais pendant une validation ni sur le menu, le panier ou le ticket : là, un bandeau le dit.
+  const AVANT_COMMANDE = [STEP.ACCUEIL, STEP.IDENTIFICATION, STEP.CODE, STEP.BRACELET, STEP.RETRAIT]
+  const ecranHorsReseau = !reseau.enLigne && !validationEnCours && AVANT_COMMANDE.includes(step)
+  useEffect(() => {
+    if (ecranHorsReseau && step !== STEP.ACCUEIL) resetSession()
+  }, [ecranHorsReseau, step, resetSession])
+
   // ─── Rendu selon l'étape ──────────────────────────────────────────────
   // Container plein écran avec couleurs marine/coral identité Maison Ylla
   return (
@@ -525,6 +538,8 @@ export default function Borne() {
         <ConfigError error={error}/>
       ) : ecranSessionPerdue ? (
         <SessionPerdue/>
+      ) : ecranHorsReseau ? (
+        <HorsReseau depuis={reseau.depuis}/>
       ) : step === STEP.ACCUEIL ? (
         <Accueil onStart={() => setStep(STEP.IDENTIFICATION)} onCode={() => setStep(STEP.CODE)} logoUrl={logoUrl} festival={festNom}
           anglais={anglais} langue={LANGUE.code} onLangue={setLangue}/>
@@ -619,6 +634,72 @@ function ConfigError({ error }) {
 // ════════════════════════════════════════════════════════════════════
 // Affiché quand la session de la borne n'est plus valable (lien renouvelé par un administrateur).
 // Même style que l'accueil. « Réessayer » recharge la page : le lien est alors revérifié.
+// ════════════════════════════════════════════════════════════════════
+// Borne hors réseau (amélioration 8, maquette validée le 30/11/2026)
+// ════════════════════════════════════════════════════════════════════
+const hmCoupure = (ms) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ')
+
+function HorsReseau({ depuis }) {
+  return (
+    <div role="alert" style={{
+      height: '100%', display: 'flex', position: 'relative',
+      flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+      padding: 40, textAlign: 'center', overflowY: 'auto',
+      background: `radial-gradient(60% 60% at 0% 0%, rgba(233,101,47,.22), transparent 70%), radial-gradient(70% 70% at 100% 100%, rgba(0,138,138,.22), transparent 72%), ${COLORS.bg}`,
+      color: COLORS.text,
+    }}>
+      <div aria-hidden="true" style={{
+        width: 96, height: 96, borderRadius: '50%', flexShrink: 0,
+        background: '#FAEED4', color: '#6B4500',
+        display: 'grid', placeItems: 'center', marginBottom: 20,
+      }}><WifiOff size={46}/></div>
+      <div style={{
+        fontSize: 'clamp(30px, 5vw, 44px)',
+        fontWeight: 700, marginBottom: 16, lineHeight: 1.1, letterSpacing: '-.01em',
+        fontFamily: "'Bricolage Grotesque', Inter, system-ui, sans-serif",
+      }}>
+        {tr('Borne hors réseau')}
+      </div>
+      <div style={{ fontSize: 'clamp(16px, 2.2vw, 20px)', color: COLORS.muted, maxWidth: 600, lineHeight: 1.45 }}>
+        {tr('Pour commander, adressez-vous au stand ou à la billetterie.')}
+      </div>
+      <div style={{
+        marginTop: 24, display: 'inline-flex', alignItems: 'center', gap: 10,
+        fontSize: 15, color: COLORS.muted, background: 'rgba(255,255,255,0.72)',
+        border: `1px solid ${COLORS.border}`, borderRadius: 99, padding: '10px 18px',
+      }}>
+        <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: '50%', background: '#D89030', flexShrink: 0 }}/>
+        {tr('La borne reprend toute seule dès le retour du réseau')}
+      </div>
+      <div style={{ position: 'absolute', bottom: 20, left: 0, right: 0, textAlign: 'center', fontSize: 12, color: COLORS.muted }}>
+        Pour l'équipe : {depuis ? `coupure depuis ${hmCoupure(depuis)} · ` : ''}nouvel essai toutes les 10 s
+      </div>
+    </div>
+  )
+}
+
+/** Bandeau du menu et du panier : coupure en cours, ou réseau revenu (pendant 8 s) */
+function BandeauReseau({ enLigne }) {
+  const [revenu, setRevenu] = useState(false)
+  const avant = useRef(enLigne)
+  useEffect(() => {
+    if (enLigne && !avant.current) { setRevenu(true); const t = setTimeout(() => setRevenu(false), 8000); avant.current = enLigne; return () => clearTimeout(t) }
+    avant.current = enLigne
+  }, [enLigne])
+  if (enLigne && !revenu) return null
+  return (
+    <div role="status" style={{
+      display: 'flex', gap: 10, alignItems: 'center', padding: '10px 24px', fontSize: 14, fontWeight: 600, lineHeight: 1.35,
+      background: enLigne ? '#E3F3EE' : '#FAEED4', color: enLigne ? '#0B5E4A' : '#6B4500',
+    }}>
+      {enLigne ? <Wifi size={18} aria-hidden="true"/> : <WifiOff size={18} aria-hidden="true"/>}
+      <span>{enLigne
+        ? tr('Réseau revenu : vous pouvez confirmer votre commande.')
+        : tr("Réseau coupé : votre commande n'est pas encore envoyée. Rien n'est débité. Patientez un instant ou commandez au stand.")}</span>
+    </div>
+  )
+}
+
 function SessionPerdue() {
   const recharger = () => window.location.reload()
   return (
@@ -1188,6 +1269,7 @@ function CodeScreen({ onCancel, onTimeout, onConfirmed, stands = [], onBenevoleC
       else setFound(c)
     } catch (e) {
       console.error('Borne lireCode:', e)
+      if (estErreurReseau(e)) signalerCoupure()
       setError('Erreur de connexion. Réessayez dans un instant.')
     } finally { setBusy(false) }
   }
@@ -1526,6 +1608,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
   const [selectedItem, setSelectedItem] = useState(null)
   // Amélioration 5 (29/11/2026) : attente aux stands de la catégorie affichée
   const attente = useAttente(new URLSearchParams(window.location.search).get('ev'))
+  const reseau = useReseau()
 
   // Watcher Firestore sur la collection menu
   useEffect(() => {
@@ -1657,6 +1740,7 @@ function Menu({ spec, cart, setCart, onTimeout, onGoToCart, onTerminate, carte, 
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: COLORS.bg }}>
+      <BandeauReseau enLigne={reseau.enLigne}/>
       {/* ─── En-tête : nom + solde + compteur + bouton terminer ───────── */}
       <div style={{
         display: 'grid', gridTemplateColumns: 'auto 1fr auto auto',
@@ -2277,12 +2361,17 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
   const [submitting, setSubmitting] = useState(false)
   // Erreur affichée si validation échoue
   const [error, setError] = useState('')
+  // Réseau (amélioration 8, 30/11/2026) : pas de paiement hors ligne ; après une coupure pendant
+  // le paiement, on vérifie sur le serveur si la commande est passée (verif : { etat, debut })
+  const reseau = useReseau()
+  const [verif, setVerif] = useState(null)
+  const cleRef = useRef(null)   // clé unique de la commande : un nouvel envoi ne débite jamais deux fois
   // Prévient la borne qu'une validation est en cours (20/11/2026) : l'écran « Borne momentanément
   // indisponible » ne doit jamais remplacer le panier pendant le paiement.
   useEffect(() => {
-    onOccupe?.(submitting)
+    onOccupe?.(submitting || !!verif)
     return () => onOccupe?.(false)
-  }, [submitting, onOccupe])
+  }, [submitting, verif, onOccupe])
 
   // Watcher menu pour avoir les détails des articles (prix, nom)
   useEffect(() => {
@@ -2300,7 +2389,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
     timeoutSec: IDLE_LOGOUT_SEC,
     onWarn: () => setShowWarn(true),
     onTimeout: onTimeout,
-    enabled: !submitting, // pas d'auto-déco pendant une validation en cours
+    enabled: !submitting && !verif, // pas d'auto-déco pendant une validation ou une vérification
   })
   const dismissWarn = () => { touchActivity(); setShowWarn(false) }
 
@@ -2332,6 +2421,8 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
   const don = arrondiChoisi && arrondiPossible ? arrondi : 0
   const soldeAfter = solde - total - consigne.total - don
   const isInsufficient = soldeAfter < 0
+  // Le panier change (articles, gobelets, arrondi) : nouvelle commande, nouvelle clé
+  useEffect(() => { if (!verif) cleRef.current = null }, [cart, dejaVu, don])   // eslint-disable-line react-hooks/exhaustive-deps
   // Bracelet limité (28/11/2026) : mêmes vérifications que le serveur, pour répondre tout de suite
   const brl = spec?._bracelet || null
   const limiteMsg = !brl ? '' : brl.mineur && cartItems.some(i => i.alcool === true)
@@ -2382,13 +2473,16 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
       return
     }
     if (limiteMsg) { setError(limiteMsg); return }
+    if (!reseau.enLigne) { setError("Réseau coupé : votre commande n'est pas encore envoyée. Rien n'est débité. Patientez un instant ou commandez au stand."); return }
+    if (!cleRef.current) cleRef.current = nouvelleCle()
+    const cle = cleRef.current
     setSubmitting(true)
     setError('')
     try {
       // Bracelet limité : le serveur vérifie et débite (la borne n'en a plus le droit)
       if (brl) {
         const ev = new URLSearchParams(window.location.search).get('ev')
-        const r = await apiFetch('/api/borne', { body: { action: 'commander-bracelet', ev, compte: spec._docId, deja: dejaVu, lignes: cartItems.map(i => ({ id: i.id, qty: i.qty })) } })
+        const r = await apiFetch('/api/borne', { body: { action: 'commander-bracelet', ev, compte: spec._docId, deja: dejaVu, cle, lignes: cartItems.map(i => ({ id: i.id, qty: i.qty })) } })
         setCart({})
         onConfirmed({ id: null, numero: r.numero, code: `BRC-${r.numero}`, items: r.items, total: r.total, pour: brl.prenom || null })
         return
@@ -2430,6 +2524,7 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
         remise: true,                 // ← ticket imprimé : le stand ne suit pas la commande à l'écran
         consigne: consigne.nb ? { nb: consigne.nb } : null,   // ← gobelets consignés (écocup)
         arrondi: don,                 // ← arrondi solidaire choisi par le client (0 sinon)
+        cle,                          // ← clé unique : un nouvel envoi après une coupure ne débite pas deux fois
       })
       // createCommande retourne { id, numero, code }. Pour le ticket, on
       // construit un objet enrichi avec les items et le total déjà calculés
@@ -2449,11 +2544,43 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
       // Cas typiques : "Solde insuffisant (X.XX € disponibles, Y.YY € requis)",
       // "Stock épuisé pour <article>", "Spectateur introuvable"
       console.error('Borne handleConfirm:', e)
+      // Coupure pendant le paiement (ou commande déjà enregistrée) : on vérifie sur le serveur
+      if (estErreurReseau(e) || /déjà enregistrée/.test(e.message || '')) {
+        if (estErreurReseau(e)) signalerCoupure()
+        setVerif({ etat: 'verif', debut: Date.now() })
+        return
+      }
       setError(e.message || 'Erreur lors de la validation. Réessayez.')
     } finally {
       setSubmitting(false)
     }
   }
+
+  // Vérification après coupure : toutes les 3 s, la commande de cette clé est-elle enregistrée ?
+  // Trouvée → ticket habituel ; absente → rien n'a été débité ; pas de réponse en 1 min → on le dit
+  useEffect(() => {
+    if (!verif || verif.etat === 'nonpassee') return
+    let fini = false
+    const essai = async () => {
+      try {
+        const c = await commandeEnregistree(cleRef.current)
+        if (fini) return
+        if (!c) { setVerif(v => v && { ...v, etat: 'nonpassee' }); return }
+        fini = true
+        setCart({})
+        onConfirmed({
+          id: c.id, numero: c.numero, code: c.code || null,
+          items: (c.items || []).map(i => ({ nom: i.nom, qty: i.qty, prix: i.prixUnit, standId: i.standId })),
+          total: c.total, don: c.don || 0, ...(spec?._bracelet ? { pour: spec._bracelet.prenom || null } : {}),
+        })
+      } catch {
+        if (!fini && Date.now() - verif.debut > 60_000) setVerif(v => v && v.etat === 'verif' ? { ...v, etat: 'inconnu' } : v)
+      }
+    }
+    essai()
+    const t = setInterval(essai, 3000)
+    return () => { fini = true; clearInterval(t) }
+  }, [verif?.etat, verif?.debut])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const secondsLeft = Math.max(0, IDLE_LOGOUT_SEC - idleSec)
 
@@ -2485,8 +2612,13 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
     )
   }
 
+  // Vérification après une coupure pendant le paiement (amélioration 8)
+  if (verif) return <VerifCommande verif={verif}
+    onRetour={() => setVerif(null)} onReessayer={() => { setVerif(null); handleConfirm() }} onTerminer={onTerminate}/>
+
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: COLORS.bg }}>
+      <BandeauReseau enLigne={reseau.enLigne}/>
       {/* En-tête : nom + solde + compteur + bouton terminer (idem Menu) */}
       <div style={{
         display: 'grid', gridTemplateColumns: 'auto 1fr auto auto',
@@ -2777,9 +2909,9 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
           {tr('Continuer mes choix')}
         </button>
         <button onClick={handleConfirm}
-          disabled={submitting || bloquePanier || cartItems.length === 0}
+          disabled={submitting || bloquePanier || cartItems.length === 0 || !reseau.enLigne}
           style={{
-            background: (submitting || bloquePanier) ? COLORS.border : COLORS.teal,
+            background: (submitting || bloquePanier || !reseau.enLigne) ? COLORS.border : COLORS.teal,
             color: '#fff', border: 'none',
             borderRadius: 14, padding: '16px',
             fontSize: 16, fontWeight: 700,
@@ -2792,6 +2924,11 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
               <RefreshCw size={16} style={{ animation: 'borne-spin 1s linear infinite' }}/>
               {tr('Validation en cours…')}
             </>
+          ) : !reseau.enLigne ? (
+            <>
+              <RefreshCw size={16} style={{ animation: 'borne-spin 1s linear infinite' }}/>
+              {tr('En attente du réseau…')}
+            </>
           ) : (
             <>✓ {tr('Confirmer')} · {((total + don) / 100).toFixed(2)} €</>
           )}
@@ -2800,6 +2937,59 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
 
       {/* Modale d'avertissement d'inactivité */}
       {showWarn && <IdleWarning onContinue={dismissWarn} secondsLeft={secondsLeft}/>}
+    </div>
+  )
+}
+
+// ════════════════════════════════════════════════════════════════════
+// Coupure pendant le paiement (amélioration 8, maquette validée le 30/11/2026)
+// ════════════════════════════════════════════════════════════════════
+function VerifCommande({ verif, onRetour, onReessayer, onTerminer }) {
+  const config = {
+    verif:     { Icone: RefreshCw, fond: '#E0F1F1', couleur: '#006B6B', tourne: true,
+      titre: tr('Nous vérifions votre commande…'),
+      texte: tr('Le réseau a coupé pendant le paiement. Restez devant la borne : nous regardons si la commande est bien passée.') },
+    nonpassee: { Icone: Undo2, fond: '#FAEED4', couleur: '#6B4500',
+      titre: tr('Commande non passée'),
+      texte: tr("Rien n'a été débité. Votre panier est toujours là.") },
+    inconnu:   { Icone: WifiOff, fond: '#FAEED4', couleur: '#6B4500',
+      titre: tr("Impossible de vérifier pour l'instant"),
+      texte: tr("Vous ne pouvez pas payer deux fois cette commande : si vous réessayez, elle ne sera débitée qu'une fois.") },
+  }[verif.etat]
+  const { Icone } = config
+  const bouton = (principal) => ({
+    minHeight: 56, padding: '0 34px', borderRadius: 99, fontSize: 18, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+    background: principal ? COLORS.coral : '#fff', color: principal ? '#fff' : COLORS.text,
+    border: principal ? 'none' : `1.5px solid ${COLORS.border}`,
+  })
+  return (
+    <div role={verif.etat === 'verif' ? 'status' : 'alert'} style={{
+      height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+      padding: 40, textAlign: 'center', overflowY: 'auto', color: COLORS.text,
+      background: `radial-gradient(60% 60% at 0% 0%, rgba(233,101,47,.22), transparent 70%), radial-gradient(70% 70% at 100% 100%, rgba(0,138,138,.22), transparent 72%), ${COLORS.bg}`,
+    }}>
+      <div aria-hidden="true" style={{ width: 96, height: 96, borderRadius: '50%', flexShrink: 0, background: config.fond, color: config.couleur, display: 'grid', placeItems: 'center', marginBottom: 20 }}>
+        <Icone size={44} style={config.tourne ? { animation: 'borne-spin 1.2s linear infinite' } : undefined}/>
+      </div>
+      <div style={{ fontSize: 'clamp(28px, 4.5vw, 40px)', fontWeight: 700, marginBottom: 14, lineHeight: 1.1, letterSpacing: '-.01em', fontFamily: "'Bricolage Grotesque', Inter, system-ui, sans-serif" }}>
+        {config.titre}
+      </div>
+      <div style={{ fontSize: 'clamp(16px, 2.2vw, 20px)', color: COLORS.muted, maxWidth: 620, lineHeight: 1.45 }}>{config.texte}</div>
+      {verif.etat === 'inconnu' && (
+        <div style={{ marginTop: 18, fontSize: 16, lineHeight: 1.45, maxWidth: 620, background: 'rgba(255,255,255,0.72)', border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: '14px 20px' }}>
+          {tr('Votre solde et vos commandes sont visibles dans votre espace, sur votre téléphone. En cas de doute, la billetterie peut vérifier sur votre compte.')}
+        </div>
+      )}
+      {verif.etat === 'nonpassee' && (
+        <div style={{ marginTop: 28 }}><button onClick={onRetour} style={bouton(true)}>{tr('Revenir au panier')}</button></div>
+      )}
+      {verif.etat === 'inconnu' && (
+        <div style={{ marginTop: 28, display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <button onClick={onReessayer} style={bouton(true)}>{tr('Réessayer')}</button>
+          <button onClick={onTerminer} style={bouton(false)}>{tr('Terminer')}</button>
+        </div>
+      )}
+      <style>{`@keyframes borne-spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   )
 }

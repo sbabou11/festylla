@@ -10,6 +10,7 @@
  */
 
 import {
+  getDocFromServer,
   collection, doc, getDoc, getDocs, addDoc, updateDoc, setDoc,
   deleteDoc, query, where, orderBy, limit, onSnapshot,
   serverTimestamp, increment, runTransaction, writeBatch,
@@ -19,6 +20,7 @@ import { nowStr, uid, makeResaCode, fmt } from '../utils/helpers'
 import { toCents } from '../utils/money'
 import { lireNumeroTicket } from '../menu/organiser'
 import { arrondiDe, LIBELLE_ARRONDI, BENEFICIAIRE, commandeToutRemboursee, LIBELLE_ARRONDI_RENDU } from '../utils/dons'
+import { CLE_RE } from '../utils/reseau'
 
 const SEUIL_STOCK = 10
 
@@ -2221,10 +2223,17 @@ export const getNextCommandeNumero = async (evId = null) => {
 // pour les ventes encaissées à la billetterie pendant une panne de la borne (comptées à part).
 // consigne (écocup, 28/11/2026) : { nb } gobelets consignés à ce paiement ; montant lu dans settings/carte,
 // nombre limité aux gobelets du panier ; opération à part 'consigne' (pas une vente)
-export const createCommande = async ({ specId, specDocId = null, specNom, items, payNow, staff, code, source, remise = false, marque = null, consigne = null, arrondi = 0 }, evId = null) => {
+export const createCommande = async ({ specId, specDocId = null, specNom, items, payNow, staff, code, source, remise = false, marque = null, consigne = null, arrondi = 0, cle = null }, evId = null) => {
   const eventId = evId || getEventId()
   if (!eventId) throw new Error('Aucun événement courant')
   if (!specId) throw new Error('Spectateur requis')
+  // Borne (amélioration 8, 30/11/2026) : clé unique de la commande. Renvoyée après une coupure,
+  // elle retrouve la commande déjà enregistrée au lieu de débiter une seconde fois.
+  const cleRef = cle && CLE_RE.test(String(cle)) ? doc(db, 'events', eventId, 'commandes', String(cle)) : null
+  if (cleRef) {
+    const deja = await getDocFromServer(cleRef)
+    if (deja.exists()) return { id: deja.id, numero: deja.data().numero, code: deja.data().code || null, don: deja.data().don || 0, deja: true }
+  }
   if (!Array.isArray(items) || items.length === 0) throw new Error('Aucun article dans la commande')
 
   // Vérifie que le spectateur existe et a un solde suffisant si débit immédiat
@@ -2304,10 +2313,13 @@ export const createCommande = async ({ specId, specDocId = null, specNom, items,
     ...(code   ? { code }   : {}),  // ex: 'BRN-XXXX-NNN' pour les cmd borne
     ...(source ? { source } : {}),  // ex: 'borne' / 'staff' / 'app'
     ...(marque || {}),
+    ...(don > 0 ? { don } : {}),     // arrondi solidaire de cette commande
   }
 
   let commandeId
   await runTransaction(db, async (txn) => {
+    // Clé de la borne : commande déjà enregistrée (envoi répété après une coupure) → rien de plus
+    if (cleRef && (await txn.get(cleRef)).exists()) throw new Error('Commande déjà enregistrée.')
     // Si débit immédiat : décrémenter solde + créer transaction de débit
     if (payNow) {
       // ─── PHASE 1 : TOUTES LES LECTURES (règle Firestore : reads avant writes) ───
@@ -2379,7 +2391,7 @@ export const createCommande = async ({ specId, specDocId = null, specNom, items,
       })
     }
     // Crée la commande
-    const commandeRef = doc(collection(db, 'events', eventId, 'commandes'))
+    const commandeRef = cleRef || doc(collection(db, 'events', eventId, 'commandes'))
     commandeId = commandeRef.id
     txn.set(commandeRef, commandeData)
   })
@@ -3035,6 +3047,18 @@ const rendreArrondi = (txn, eventId, donSnaps, { specRef, specId, specNom, staff
   }
   if (rendu > 0) txn.update(specRef, { solde: increment(rendu) })
   return rendu
+}
+
+/**
+ * Borne (amélioration 8, 30/11/2026) : la commande de cette clé est-elle enregistrée ?
+ * Lue sur le serveur (jamais la copie de la tablette). Renvoie la commande ou null ;
+ * une coupure lève une erreur (on ne sait pas encore).
+ */
+export const commandeEnregistree = async (cle, evId = null) => {
+  const eventId = evId || getEventId()
+  if (!eventId || !CLE_RE.test(String(cle || ''))) return null
+  const d = await getDocFromServer(doc(db, 'events', eventId, 'commandes', String(cle)))
+  return d.exists() ? { id: d.id, ...d.data() } : null
 }
 
 export const cancelCommande = async (commandeId, staff, reason, evId = null) => {

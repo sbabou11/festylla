@@ -333,6 +333,18 @@ module.exports = async (req, res) => {
       const exp = a && a.exp && a.exp.toMillis ? a.exp.toMillis() : 0
       if (!a || exp < now || !a.limite || !a.limite.numero) throw new Refus(401, 'Délai dépassé : présentez de nouveau le bracelet.')
       const numeroBracelet = String(a.limite.numero)
+      // Clé unique de la borne (amélioration 8, 30/11/2026) : un envoi répété après une coupure
+      // retrouve la commande au lieu de débiter une seconde fois
+      const cle = /^brn[A-Za-z0-9]{20}$/.test(String(body.cle || '')) ? String(body.cle) : null
+      if (cle) {
+        const d = await evRef.collection('commandes').doc(cle).get()
+        if (d.exists) {
+          const c = d.data()
+          res.status(200).json({ numero: c.numero, total: c.total, deja: true, consigne: null,
+            items: (c.items || []).map(({ id, nom, qty, prixUnit, standId, standNumero }) => ({ id, nom, qty, prix: prixUnit, standId, standNumero })) })
+          return
+        }
+      }
       const counterRef = evRef.collection('_counters').doc(`commandes-${parisDay.format(new Date(now))}`)
       const numero = await db.runTransaction(async (t) => {
         const s = await t.get(counterRef)
@@ -346,6 +358,8 @@ module.exports = async (req, res) => {
         const specRef = evRef.collection('spectateurs').doc(compte)
         const brRef = evRef.collection('bracelets').doc(numeroBracelet)
         const ids = [...new Set(lignes.map(l => String(l && l.id || '')).filter(x => ID.test(x)))]
+        const cmdRef = cle ? evRef.collection('commandes').doc(cle) : evRef.collection('commandes').doc()
+        if (cle && (await t.get(cmdRef)).exists) throw new Refus(409, 'Commande déjà enregistrée.')
         const [specSnap, brSnap, carteSnap, txSnap, ...menuSnaps] = await Promise.all([
           t.get(specRef), t.get(brRef), t.get(evRef.collection('settings').doc('carte')),
           t.get(evRef.collection('transactions').where('bracelet', '==', numeroBracelet)),
@@ -373,7 +387,6 @@ module.exports = async (req, res) => {
         const date = parisDate.format(new Date(now)), heure = parisTime.format(new Date(now)), iso = new Date(now).toISOString()
         const resume = panier.items.map(i => i.nom + (i.qty > 1 ? ` ×${i.qty}` : '')).join(', ')
         const qui = b.prenom ? ` (${b.prenom})` : ''
-        const cmdRef = evRef.collection('commandes').doc()
         panier.items.forEach(i => t.update(evRef.collection('menu').doc(i.id), { stock: inc(-i.qty) }))
         t.update(specRef, { solde: avant - panier.total - cons.total })
         if (cons.total > 0) t.set(evRef.collection('transactions').doc(), {

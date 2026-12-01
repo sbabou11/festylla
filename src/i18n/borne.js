@@ -8,6 +8,21 @@
 import { traducteur } from './langue'
 
 export const EN_BORNE = {
+  "Borne hors réseau": "Kiosk offline",
+  "Pour commander, adressez-vous au stand ou à la billetterie.": "To order, please go to a stand or to the ticket office.",
+  "La borne reprend toute seule dès le retour du réseau": "The kiosk will restart by itself as soon as the network is back",
+  "Réseau revenu : vous pouvez confirmer votre commande.": "Network is back: you can confirm your order.",
+  "Réseau coupé : votre commande n'est pas encore envoyée. Rien n'est débité. Patientez un instant ou commandez au stand.": "Network down: your order has not been sent yet. Nothing has been charged. Please wait a moment or order at a stand.",
+  "En attente du réseau…": "Waiting for the network…",
+  "Nous vérifions votre commande…": "Checking your order…",
+  "Le réseau a coupé pendant le paiement. Restez devant la borne : nous regardons si la commande est bien passée.": "The network went down during payment. Please stay at the kiosk while we check whether your order went through.",
+  "Commande non passée": "Order not placed",
+  "Rien n'a été débité. Votre panier est toujours là.": "Nothing has been charged. Your basket is still here.",
+  "Revenir au panier": "Back to basket",
+  "Réessayer": "Try again",
+  "Impossible de vérifier pour l'instant": "Unable to check right now",
+  "Vous ne pouvez pas payer deux fois cette commande : si vous réessayez, elle ne sera débitée qu'une fois.": "You cannot pay twice for this order: if you try again, it will only be charged once.",
+  "Votre solde et vos commandes sont visibles dans votre espace, sur votre téléphone. En cas de doute, la billetterie peut vérifier sur votre compte.": "Your balance and orders are shown in your space, on your phone. If in doubt, the ticket office can check your account.",
   "Arrondir à {m} € pour l'ONG Ylla": "Round up to €{m} for the Ylla NGO",
   "+ {m} € de don · lutte contre le cancer du sein · sans reçu fiscal": "+ €{m} donation · fighting breast cancer · no tax receipt",
   "Don à l'ONG Ylla (arrondi)": "Donation to the Ylla NGO (round-up)",
