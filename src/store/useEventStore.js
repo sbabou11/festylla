@@ -9,7 +9,7 @@ import { persist } from 'zustand/middleware'
 import { db } from '../firebase/config'
 import {
   collection, doc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, serverTimestamp, query, orderBy, getDoc, getDocs, setReadOnlyEvents,
+  onSnapshot, serverTimestamp, query, orderBy, getDoc, getDocs, setDoc, setReadOnlyEvents,
 } from 'firebase/firestore'
 
 // Édition archivée remise en base pour consultation : jamais active, jamais modifiable
@@ -93,12 +93,13 @@ const useEventStore = create(
           actif: false,
           createdAt: serverTimestamp(),
         })
-        // Initialiser les settings de l'événement
-        await addDoc(collection(db, 'events', ref.id, 'settings'), {
+        // Initialiser les réglages de l'événement (06/12/2026) : dans la fiche « global », la seule lue
+        // par l'appli (getSettings). Avant, une fiche au nom tiré au hasard, jamais lue : le nouvel
+        // événement gardait le nom du festival de l'événement précédent.
+        await setDoc(doc(db, 'events', ref.id, 'settings', 'global'), {
           festName: data.nom,
-          theme: {},
           createdAt: serverTimestamp(),
-        })
+        }, { merge: true })
         return ref.id
       },
 
