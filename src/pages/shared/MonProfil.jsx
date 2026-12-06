@@ -45,6 +45,7 @@ export default function MonProfil({ view }) {
 
   const [nom,       setNom]       = useState('')
   const [saved,     setSaved]     = useState(false)
+  const [saving,    setSaving]    = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadErr, setUploadErr] = useState('')
   const [pwdOpen,   setPwdOpen]   = useState(false)
@@ -93,12 +94,18 @@ export default function MonProfil({ view }) {
   const pwdErr  = pwd.length < 6 ? 'Minimum 6 caractères' : null
   const pwd2Err = pwd !== pwd2 ? 'Les mots de passe ne correspondent pas' : null
 
-  const handleSave = () => {
+  // 06/12/2026 : « Sauvegardé » seulement une fois gardé ; un échec est signalé (le nom saisi reste)
+  const handleSave = async () => {
     if (nomErr) { setNomTried(true); focusFirstInvalid(infoRef.current); return }
     setNomTried(false)
-    if (isSpec) updateSpecNom(person.id, nom.trim())
-    else        updateStaffNom(person.id, nom.trim())
-    setSaved(true); setTimeout(() => setSaved(false), 1500)
+    setSaving(true)
+    try {
+      if (isSpec) await updateSpecNom(person.id, nom.trim())
+      else        await updateStaffNom(person.id, nom.trim())
+      setSaved(true); setTimeout(() => setSaved(false), 1500)
+    } catch (e) {
+      toast.error(friendlyError(e, "Votre nom n'a pas été enregistré."), { action: { label: 'Réessayer', onClick: () => handleSave() } })
+    } finally { setSaving(false) }
   }
 
   const handlePwd = async () => {
@@ -153,8 +160,8 @@ export default function MonProfil({ view }) {
             </label>
           )}
           <div>
-            <Button icon={saved ? Check : Save} onClick={handleSave}>
-              {saved ? 'Sauvegardé' : 'Sauvegarder'}
+            <Button icon={saved ? Check : Save} onClick={handleSave} loading={saving}>
+              {saving ? 'Sauvegarde…' : saved ? 'Sauvegardé' : 'Sauvegarder'}
             </Button>
           </div>
         </div>

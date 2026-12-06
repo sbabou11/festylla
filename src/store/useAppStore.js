@@ -50,8 +50,9 @@ const useAppStore = create(
 
       // Spectateurs
       createSpectateur:(nom,euros,staff,opts)=>svc.createSpectateur(nom,euros,staff,opts),
-      setSpecAvatar:(id,src)=>{const s=get().spectateurs.find(x=>x.id===id);if(s?._docId)svc.updateSpecAvatar(s._docId,src)},
-      updateSpecNom:(id,nom)=>{const s=get().spectateurs.find(x=>x.id===id);if(s?._docId)svc.updateSpecNom(s._docId,nom)},
+      // 06/12/2026 : renvoient la promesse, pour que Mon profil n'affiche « Sauvegardé » qu'une fois gardé
+      setSpecAvatar:(id,src)=>{const s=get().spectateurs.find(x=>x.id===id);if(!s?._docId)return Promise.reject(new Error('Compte introuvable.'));return svc.updateSpecAvatar(s._docId,src)},
+      updateSpecNom:(id,nom)=>{const s=get().spectateurs.find(x=>x.id===id);if(!s?._docId)return Promise.reject(new Error('Compte introuvable.'));return svc.updateSpecNom(s._docId,nom)},
 
       // Transactions
       crediter:(specId,euros,staff,evId,opts) => {
@@ -133,12 +134,12 @@ const useAppStore = create(
       },
       updateStaffNom:(id,nom)=>{
         const evId = useEventStore.getState().currentEventId
-        import('firebase/firestore').then(({updateDoc,doc})=>{
+        // 06/12/2026 : la promesse est renvoyée (un échec n'est plus avalé)
+        return import('firebase/firestore').then(({updateDoc,doc})=>
           import('../firebase/config').then(({db})=>{
             const ref = evId ? doc(db,'events',evId,'staff',id) : doc(db,'staff',id)
-            updateDoc(ref,{nom})
-          })
-        })
+            return updateDoc(ref,{nom})
+          }))
       },
 
       // Thème
