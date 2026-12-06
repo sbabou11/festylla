@@ -128,7 +128,7 @@ const EventCard = ({ event, isActive, onSelect, onEdit, onDuplicate, onArchive, 
 }
 
 // ── Formulaire ──────────────────────────────────────────────────
-const EventForm = ({ initial, onSave, onCancel, isMobile, onSupprimer }) => {
+const EventForm = ({ initial, onSave, onCancel, onSupprimer }) => {
   const { theme } = useAppStore()
   const [form, setForm] = useState({
     nom:         initial?.nom         || '',
@@ -138,7 +138,8 @@ const EventForm = ({ initial, onSave, onCancel, isMobile, onSupprimer }) => {
     lieu:        initial?.lieu        || '',
     couleur:     initial?.couleur     || COULEURS[0],
     emoji:       initial?.emoji       || '🎵',
-    logoSrc:     initial?.logoSrc     || (theme?.logoSrc || null),
+    // 06/12/2026 : le logo de l'appli seulement pour un nouvel événement (un logo supprimé ne revient plus)
+    logoSrc:     initial ? (initial.logoSrc || null) : (theme?.logoSrc || null),
   })
   const [saving, setSaving] = useState(false)
   const [tried, setTried]   = useState(false)
@@ -149,12 +150,22 @@ const EventForm = ({ initial, onSave, onCancel, isMobile, onSupprimer }) => {
     if (nomError) { setTried(true); focusFirstInvalid(formRef.current); return }
     setSaving(true)
     try { await onSave(form) }
+    catch (e) { toast.error(friendlyError(e, initial ? "L'événement n'a pas été enregistré." : "L'événement n'a pas été créé."), { action: { label: 'Réessayer', onClick: () => handleSave() } }) }
     finally { setSaving(false) }
   }
 
   return (
-    <section ref={formRef} className={s.formCard} aria-label={initial ? 'Modifier l\'événement' : 'Nouvel événement'}>
-      <h2 className={s.formTitle}>{initial ? 'Modifier l\'événement' : 'Nouvel événement'}</h2>
+    // Fiche dans une fenêtre au milieu de l'écran (maquette validée le 06/12/2026)
+    <Dialog saisie open className={s.eventDialog}
+      onClose={() => { if (!saving) onCancel() }}
+      title={initial ? `Modifier « ${initial.nom || "l'événement"} »` : 'Nouvel événement'}
+      footer={(fermer) => <>
+        <Button variant="secondary" icon={X} disabled={saving} onClick={fermer}>Annuler</Button>
+        <Button icon={Save} onClick={handleSave} loading={saving}>
+          {saving ? 'Sauvegarde…' : initial ? 'Enregistrer' : 'Créer'}
+        </Button>
+      </>}>
+    <div ref={formRef} className={s.formBody}>
 
       {/* Icône + Nom */}
       <div className={s.nameRow}>
@@ -269,13 +280,6 @@ const EventForm = ({ initial, onSave, onCancel, isMobile, onSupprimer }) => {
         <span className={s.activeTag}>Aperçu</span>
       </div>
 
-      <div className={s.formActions}>
-        <Button icon={Save} onClick={handleSave} loading={saving} block={isMobile}>
-          {saving ? 'Sauvegarde…' : initial ? 'Enregistrer' : 'Créer'}
-        </Button>
-        <Button variant="secondary" icon={X} onClick={onCancel} block={isMobile}>Annuler</Button>
-      </div>
-
       {/* Zone de danger (01/12/2026) : on supprime seulement depuis la fiche */}
       {initial && onSupprimer && (
         <div className={s.dangerZone}>
@@ -289,7 +293,8 @@ const EventForm = ({ initial, onSave, onCancel, isMobile, onSupprimer }) => {
           </div>
         </div>
       )}
-    </section>
+    </div>
+    </Dialog>
   )
 }
 
@@ -420,11 +425,11 @@ export default function Evenements() {
       )}
 
       {/* Formulaires */}
-      {showForm && <EventForm onSave={handleCreate} onCancel={() => setShowForm(false)} isMobile={isMobile}/>}
-      {editing   && <EventForm initial={editing} onSave={handleUpdate} onCancel={() => setEditing(null)} isMobile={isMobile} onSupprimer={handleDelete}/>}
+      {showForm && <EventForm onSave={handleCreate} onCancel={() => setShowForm(false)}/>}
+      {editing   && <EventForm initial={editing} onSave={handleUpdate} onCancel={() => setEditing(null)} onSupprimer={handleDelete}/>}
 
       {/* Liste */}
-      {visible.length === 0 && !showForm && !editing ? (
+      {visible.length === 0 ? (
         <Empty icon={Calendar} title="Aucun événement pour l'instant"
           action={<Button icon={Plus} onClick={() => setShowForm(true)}>Créer un événement</Button>}>
           Tes événements apparaîtront ici, chacun avec ses spectateurs, sa carte et son équipe.
@@ -450,14 +455,14 @@ export default function Evenements() {
       )}
 
       {/* Rouvrir une édition archivée */}
-      {!showForm && !editing && (
+      {(
         <div className={s.restoreRow}>
           <Button variant="ghost" size="sm" icon={FolderOpen} onClick={() => setRestoring(true)}>Consulter une archive</Button>
         </div>
       )}
 
       {/* Info isolation */}
-      {visible.length > 0 && !showForm && !editing && (
+      {visible.length > 0 && (
         <div className={s.note}>
           <Info size={15} aria-hidden="true" className={s.noteIcon}/>
           <p><strong>Isolation complète</strong> — spectateurs, transactions, réservations, menu et staff sont séparés par événement.</p>
@@ -465,7 +470,7 @@ export default function Evenements() {
       )}
 
       {/* ── Bouton "Nouvel événement" — FAB mobile / bouton bas desktop ── */}
-      {!showForm && !editing && (
+      {(
         isMobile ? (
           /* FAB fixe en bas sur mobile */
           <button type="button" className={s.fab} onClick={() => setShowForm(true)}

@@ -304,3 +304,7 @@
 .supprRefus svg { flex: none; margin-top: 2px; }
 .supprRefus p { margin: 0 0 4px; }
 .supprRefus p:last-child { margin: 0; }
+
+/* Fiche événement en fenêtre (06/12/2026) */
+div.eventDialog { max-width: 560px; }
+.formBody { display: grid; gap: var(--space-4); min-width: 0; }
