@@ -195,18 +195,17 @@ export default function Staff() {
 
   // ── Handlers membre ───────────────────────────────────────────────
   // Aucun rôle choisi d'avance (23/11/2026) : l'admin doit en choisir un
-  const openNewMember = () => { setMemberTried(false); setMemberForm({ nom:'', username:'', email:'', role:'', couleur:'#1a6b7a', pwd:'', eventIds:[] }) }
-  const openEditMember = (s) => { setMemberTried(false); setMemberForm({ ...s, email: s.email || '', pwd:'', username: s.username || genUsername(s.nom), eventIds: s.eventIds || [] }) }
+  const openNewMember = () => { setMemberTried(false); setMemberForm({ nom:'', username:'', email:'', role:'', couleur:'#1a6b7a', pwd:'', eventIds: [currentEventId].filter(Boolean), _eventIdsAvant: [] }) }
+  const openEditMember = (s) => { setMemberTried(false); setMemberForm({ ...s, email: s.email || '', pwd:'', username: s.username || genUsername(s.nom), eventIds: s.eventIds || [], _eventIdsAvant: s.eventIds || [] }) }
 
   const saveMember = async () => {
-    if (!memberForm.nom.trim() || !emailOk(memberForm.email) || !memberForm.role || ROLES_RETIRES[memberForm.role]) { setMemberTried(true); focusFirstInvalid(memberFormRef.current); return }
+    if (!memberForm.nom.trim() || !emailOk(memberForm.email) || !memberForm.role || ROLES_RETIRES[memberForm.role] || evenementsManquants) { setMemberTried(true); focusFirstInvalid(memberFormRef.current); return }
     setSavingMember(true)
     try {
       const docId = memberForm._docId || memberForm.id
-      // Calculer forcedEventIds une seule fois pour les deux branches
-      const forcedEventIds = isSuperAdmin
-        ? (memberForm.eventIds || [])
-        : [currentEventId].filter(Boolean)
+      // Événements du membre (06/12/2026, accord de l'organisateur) : le super admin les règle tous ;
+      // un admin ne règle que l'événement en cours, les autres restent tels quels (avant : effacés)
+      const forcedEventIds = eventIdsAEnregistrer
 
       if (docId) {
         // Mise à jour complète du membre
@@ -223,7 +222,7 @@ export default function Staff() {
           role:     memberForm.role,
           couleur:  memberForm.couleur,
           eventIds: forcedEventIds,
-          eventId:  forcedEventIds[0] || null,
+          eventId:  forcedEventIds.includes(memberForm.eventId) ? memberForm.eventId : (forcedEventIds[0] || null),
         })
         if (memberForm.pwd?.length >= 6) await resetStaffPassword(docId, memberForm.pwd, currentEventId)
         await addAuditLog('MODIF_STAFF', { staffId: docId, staffNom: memberForm.nom.trim(), role: memberForm.role, userType: 'admin', label: `Modification staff : ${memberForm.nom.trim()}` })
@@ -391,6 +390,13 @@ export default function Staff() {
   const fromSheet = (action) => { const m = sheetMember; setSheetId(null); if (m) action(m) }
 
   const isEditMember = !!(memberForm && (memberForm._docId || memberForm.id))
+  // Événements du membre (06/12/2026) : ceux qu'un admin ne voit pas restent inchangés
+  const autresEvenements = isSuperAdmin ? [] : (memberForm?._eventIdsAvant || []).filter(id => id !== currentEventId)
+  const eventIdsAEnregistrer = !memberForm ? [] : isSuperAdmin
+    ? (memberForm.eventIds || [])
+    : [...autresEvenements, ...((memberForm.eventIds || []).includes(currentEventId) && currentEventId ? [currentEventId] : [])]
+  // Au moins un événement : sans lui, le serveur donnerait quand même l'accès à l'événement de création
+  const evenementsManquants = !!memberForm && visibleEvents.length > 0 && eventIdsAEnregistrer.length === 0
   const permCount = Object.values(roleForm.permissions).filter(Boolean).length
 
   return (
@@ -757,8 +763,11 @@ export default function Staff() {
                     )
                   })}
                 </div>
-                {(memberForm.eventIds||[]).length === 0 && (
-                  <p className={s.hint}>Aucun événement sélectionné — le membre n'aura accès à aucune donnée.</p>
+                {autresEvenements.length > 0 && (
+                  <p className={s.hint}><Lock size={11} aria-hidden="true"/> {autresEvenements.length > 1 ? `Ses ${autresEvenements.length} autres événements restent inchangés` : 'Son autre événement reste inchangé'} (seul un super admin les modifie).</p>
+                )}
+                {memberTried && evenementsManquants && (
+                  <p className={s.evErreur} role="alert">Cochez au moins un événement. Pour retirer tout accès à ce membre, désactivez ou supprimez son compte.</p>
                 )}
               </div>
             )}

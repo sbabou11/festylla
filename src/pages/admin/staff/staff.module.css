@@ -328,3 +328,6 @@
 
 /* Fiche rôle en fenêtre (06/12/2026) */
 div.roleDialog { max-width: 620px; }
+
+/* Événements d'un membre (06/12/2026) : au moins un coché */
+.evErreur { margin: 0; font-size: var(--fs-12); font-weight: 600; color: var(--red-dark); line-height: 1.45; }
