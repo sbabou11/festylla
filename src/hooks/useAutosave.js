@@ -20,6 +20,7 @@ export function useAutosave(value, save, { delay = 800, enabled = true } = {}) {
 
   const flush = useCallback(async () => {
     clearTimeout(timer.current)
+    timer.current = null
     if (!navigator.onLine) { setStatus('offline'); return }
     const mine = ++seq.current
     setStatus('saving')
@@ -55,5 +56,8 @@ export function useAutosave(value, save, { delay = 800, enabled = true } = {}) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [status])
 
-  return { status, savedAt, retry: flush }
+  // Envoie tout de suite une saisie encore en attente (06/12/2026), par exemple avant de changer d'événement
+  const vider = useCallback(() => (timer.current ? flush() : Promise.resolve()), [flush])
+
+  return { status, savedAt, retry: flush, vider }
 }

@@ -4,7 +4,7 @@
  * rapide (config sauvegardée) ou avec réglages temporaires.
  * Sections et pages personnalisées sont enregistrées automatiquement (800 ms après la saisie).
  */
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { Button, Card, ProgressButton, SaveStatus, toast } from '../../../ui'
 import useAppStore from '../../../store/useAppStore'
@@ -43,6 +43,11 @@ export default function RapportCloture({ currentEventId }) {
   // Quelle section est dépliée pour montrer ses filtres (null = aucune)
   const [expandedSection, setExpandedSection] = useState(null)
 
+  // Événement auquel appartiennent les réglages affichés (06/12/2026) : une saisie encore en attente
+  // au moment de changer d'événement part dans celui-ci, jamais dans le nouveau
+  const evDesReglages = useRef(null)
+  const videurs = useRef([])
+
   useEffect(() => {
     setLoaded(false)
     // 06/12/2026 : chaque événement repart des réglages par défaut (avant : ceux de l'événement
@@ -59,22 +64,28 @@ export default function RapportCloture({ currentEventId }) {
         setRapportSections(normalizeSections(cfg.rapportSections))
       }
       if (Array.isArray(cfg?.rapportCustomPages)) setRapportCustomPages(cfg.rapportCustomPages)
+      evDesReglages.current = currentEventId
       setLoaded(true)
     }).catch(() => {})
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      // Changement d'événement : la dernière saisie est envoyée à l'événement qu'on quitte
+      videurs.current.forEach(v => v())
+    }
   }, [currentEventId])
 
   // Enregistrement automatique : mêmes écritures qu'avant (saveSettings), regroupées après 800 ms
   const sectionsAuto = useAutosave(
     rapportSections,
-    (v) => saveSettings({ rapportSections: v }, currentEventId),
+    (v) => saveSettings({ rapportSections: v }, evDesReglages.current),
     { enabled: loaded && !!currentEventId },
   )
   const pagesAuto = useAutosave(
     rapportCustomPages,
-    (v) => saveSettings({ rapportCustomPages: v }, currentEventId),
+    (v) => saveSettings({ rapportCustomPages: v }, evDesReglages.current),
     { enabled: loaded && !!currentEventId },
   )
+  videurs.current = [sectionsAuto.vider, pagesAuto.vider]
 
   // La génération rapide relit la config en base : on y envoie d'abord la saisie en attente
   const flushPending = async () => {
