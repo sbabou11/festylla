@@ -224,6 +224,7 @@
 }
 .inputWarn { border-color: var(--red); }
 .fieldHint { font-size: var(--fs-12); color: var(--muted); }
+.fieldHintWarn { color: var(--red-dark); font-weight: 600; }
 
 /* Case « Stand des bénévoles » */
 .checkRow { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border2); border-radius: var(--radius-md); background: var(--brand-light); cursor: pointer; }

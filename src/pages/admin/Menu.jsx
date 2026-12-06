@@ -9,14 +9,14 @@ import clsx from 'clsx'
 import { db } from '../../firebase/config'
 import {
   collection, addDoc, updateDoc, deleteDoc,
-  doc, onSnapshot, orderBy, query, serverTimestamp,
+  doc, onSnapshot, orderBy, query, serverTimestamp, writeBatch,
 } from 'firebase/firestore'
 import useAppStore   from '../../store/useAppStore'
 import useEventStore from '../../store/useEventStore'
 import { fmt } from '../../utils/helpers'
 import { seuilAlerteDe } from '../../menu/seuilAlerte'
 import { friendlyError } from '../../utils/errors'
-import { Plus, Trash2, Pencil, X, Save, PackagePlus, FileSpreadsheet, GripVertical, ChevronUp, ChevronDown, Store, Layers, AlertTriangle, Tag, Check } from 'lucide-react'
+import { Plus, Trash2, Pencil, X, Save, PackagePlus, FileSpreadsheet, GripVertical, ChevronUp, ChevronDown, Store, Layers, AlertTriangle, Tag, Check, ArrowRight } from 'lucide-react'
 import { watchCarte, saveRayons, saveStands, saveEcocup, newId, standLabel } from '../../menu/carte'
 import { Button, Card, Badge, Tabs, Empty, Dialog, Field, HoldButton, focusFirstInvalid, toast } from '../../ui'
 import { commandesEnAttenteDe } from '../../firebase/service'
@@ -252,12 +252,23 @@ export default function Menu() {
     if (!catForm.nom.trim()) { setCatTried(true); focusFirstInvalid(catFormRef.current); return }
     setSavingCat(true)
     try {
+      const nom = catForm.nom.trim()
       if (editingCat === 'new') {
         const catColWrite = currentEventId ? collection(db, 'events', currentEventId, 'categories') : collection(db, 'categories')
-        await addDoc(catColWrite, { ...catForm, createdAt: serverTimestamp() })
+        await addDoc(catColWrite, { ...catForm, nom, createdAt: serverTimestamp() })
       } else {
         const catDocRef = currentEventId ? doc(db, 'events', currentEventId, 'categories', editingCat) : doc(db, 'categories', editingCat)
-        await updateDoc(catDocRef, catForm)
+        // Renommage (06/12/2026, maquette validée) : les articles suivent la catégorie, rangés par son nom.
+        // Même lot que la catégorie (par paquets de 450), pour ne pas laisser d'articles « à réaffecter ».
+        const ancien = categories.find(c => c.id === editingCat)?.nom
+        const suivent = ancien && ancien !== nom ? menu.filter(m => m.cat === ancien) : []
+        for (let i = 0; i === 0 || i < suivent.length; i += 450) {
+          const lot = writeBatch(db)
+          if (i === 0) lot.update(catDocRef, { ...catForm, nom })
+          suivent.slice(i, i + 450).forEach(m => lot.update(currentEventId ? doc(db, 'events', currentEventId, 'menu', m.id) : doc(db, 'menu', m.id), { cat: nom }))
+          await lot.commit()
+        }
+        if (suivent.length) toast.success(`Catégorie renommée · ${plural(suivent.length, 'article')} ${suivent.length > 1 ? 'suivent' : 'suit'}`)
       }
       setEditingCat(null)
     } catch (e) {
@@ -398,6 +409,8 @@ export default function Menu() {
   // Articles rattachés à aucune catégorie existante
   const catNames = new Set(categories.map(c => c.nom))
   const orphans = catsLoading ? [] : menu.filter(m => !catNames.has(m.cat))
+  // Fiche article : catégorie enregistrée qui n'existe plus (supprimée ou renommée)
+  const catPerdue = !catsLoading && !!itemForm.cat && !catNames.has(itemForm.cat)
 
   const sansStand = menu.filter(m => !standById.has(m.standId))
 
@@ -524,6 +537,14 @@ export default function Menu() {
                   <input value={catForm.nom} onChange={e => setCatForm(f => ({...f,nom:e.target.value}))}
                     placeholder="ex : Boissons chaudes"/>
                 </Field>
+                {(() => {
+                  // Renommage : prévenir que les articles suivent (06/12/2026)
+                  const ancien = editingCat !== 'new' ? categories.find(c => c.id === editingCat)?.nom : null
+                  const n = ancien ? menu.filter(m => m.cat === ancien).length : 0
+                  return ancien && n > 0 && catForm.nom.trim() && catForm.nom.trim() !== ancien ? (
+                    <span className={s.fieldHint}><ArrowRight size={12} aria-hidden="true"/> {n > 1 ? `Les ${n} articles` : "L'article"} de « {ancien} » passer{n > 1 ? 'ont' : 'a'} dans « {catForm.nom.trim()} ».</span>
+                  ) : null
+                })()}
 
                 {currentEventId && (
                   <label className={s.field}>
@@ -729,12 +750,21 @@ export default function Menu() {
                   </Field>
                   <label className={s.field}>
                     <span className={s.label}>Catégorie</span>
-                    <select className={s.input} value={itemForm.cat} onChange={e => setItemForm(f=>({...f,cat:e.target.value}))}>
+                    {/* 06/12/2026 : la catégorie enregistrée est montrée telle quelle, même si elle n'existe plus */}
+                    <select className={clsx(s.input, catPerdue && s.inputWarn)} value={itemForm.cat || ''} onChange={e => setItemForm(f=>({...f,cat:e.target.value}))}
+                      aria-describedby={catPerdue ? 'cat-perdue' : undefined}>
+                      {catPerdue && <option value={itemForm.cat}>« {itemForm.cat} » · n'existe plus</option>}
+                      {!itemForm.cat && <option value="" disabled>Choisir une catégorie</option>}
                       {categories.map(c => {
                         const r = rayons.find(x => x.id === c.rayonId)
                         return <option key={c.id} value={c.nom}>{r ? `${c.nom} · ${r.nom}` : c.nom}</option>
                       })}
                     </select>
+                    {catPerdue && (
+                      <span id="cat-perdue" className={clsx(s.fieldHint, s.fieldHintWarn)}>
+                        Cette catégorie a été supprimée ou renommée. Les clients le voient à part, hors de vos catégories : choisissez-en une.
+                      </span>
+                    )}
                   </label>
                   {currentEventId && (
                     <label className={s.field}>
