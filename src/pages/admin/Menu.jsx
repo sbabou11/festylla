@@ -5,7 +5,6 @@
  * Articles    : via useAppStore (déjà fonctionnel)
  */
 import React, { useState, useEffect, useRef } from 'react'
-import useFermerSansEnregistrer from '../../hooks/useFermerSansEnregistrer'
 import clsx from 'clsx'
 import { db } from '../../firebase/config'
 import {
@@ -81,7 +80,6 @@ export default function Menu() {
   const [itemTried,   setItemTried]   = useState(false)
   const itemFormRef = useRef(null)
   // « Fermer sans enregistrer ? » (24/11/2026) : « Annuler » demande si un champ de l'article a changé
-  const questionArticle = useFermerSansEnregistrer(itemFormRef, editingItem !== null, itemForm.nom || '')
 
   // ── Confirmations (remplacent confirm/prompt) ────────────────────
   const [pendingCat, setPendingCat] = useState(null)     // catégorie à supprimer
@@ -360,7 +358,8 @@ export default function Menu() {
         // 29/11/2026 : régime déclaré par le stand (filtres alimentaires) ; halal seulement avec un certificateur
         vege: itemForm.vege === true || itemForm.vegan === true,
         vegan: itemForm.vegan === true,
-        halal: itemForm.halal === true && !!(itemForm.halalCertificateur || '').trim(),
+        // 06/12/2026 : la case est gardée telle que cochée ; sans organisme, regimesDe() n'affiche pas « Halal »
+        halal: itemForm.halal === true,
         halalCertificateur: itemForm.halal === true ? (itemForm.halalCertificateur || '').trim().slice(0, 80) : '',
         description: (itemForm.description || '').trim(),
         // Amélioration 6 (29/11/2026) : nom et composition en anglais, facultatifs (gardés même si l'anglais est désactivé)
@@ -495,7 +494,7 @@ export default function Menu() {
         {section === 'stands' && currentEventId && (
           <Button icon={Plus} onClick={startNewStand}>Nouveau stand</Button>
         )}
-        {section === 'articles' && editingItem === null && (
+        {section === 'articles' && (
           <div className={s.toolbarActions}>
             <Button variant="secondary" icon={FileSpreadsheet} onClick={() => setImporting(true)}>Importer</Button>
             <Button icon={Plus} onClick={startNewItem}>Ajouter un article</Button>
@@ -693,12 +692,21 @@ export default function Menu() {
         </div>
       )}
 
-      {questionArticle.question}
       {/* ── ARTICLES ── */}
       {section === 'articles' && (
         <div className={s.list}>
-          {editingItem !== null && (
-            <Card className={s.formCard} title={editingItem === 'new' ? 'Nouvel article' : "Modifier l'article"}>
+          {/* Fiche article dans une fenêtre au milieu de l'écran (maquette validée le 06/12/2026) :
+              elle s'ouvre devant la liste, même tout en bas d'une longue carte */}
+          <Dialog saisie open={editingItem !== null} className={s.itemDialog}
+            onClose={() => { if (!savingItem) setEditingItem(null) }}
+            title={editingItem === 'new' ? 'Nouvel article' : `Modifier « ${menu.find(m => m.id === editingItem)?.nom || "l'article"} »`}
+            footer={(fermer) => <>
+              <Button variant="secondary" icon={X} disabled={savingItem} onClick={fermer}>Annuler</Button>
+              <Button icon={Save} onClick={saveItem} loading={savingItem}>
+                {savingItem ? 'Sauvegarde…' : editingItem === 'new' ? 'Ajouter' : 'Enregistrer'}
+              </Button>
+            </>}>
+            {editingItem !== null && (
               <div ref={itemFormRef} className={s.form}>
                 <div className={s.itemTop}>
                 {/* Colonne photo */}
@@ -824,6 +832,9 @@ export default function Menu() {
                       onChange={e => setItemForm(f => ({ ...f, halalCertificateur: e.target.value }))}
                       placeholder="Organisme certificateur" aria-label="Organisme certificateur halal"/>
                   )}
+                  {itemForm.halal === true && !(itemForm.halalCertificateur || '').trim() && (
+                    <span className={s.fieldHint} role="status">Sans organisme certificateur, « Halal » reste enregistré mais n'est pas montré aux clients.</span>
+                  )}
                 </div>
 
                 {/* Allergènes UE — cases à cocher en grille */}
@@ -868,13 +879,6 @@ export default function Menu() {
                   />
                 </label>
 
-                <div className={s.formActions}>
-                  <Button icon={Save} onClick={saveItem} loading={savingItem}>
-                    {savingItem ? 'Sauvegarde…' : editingItem === 'new' ? 'Ajouter' : 'Enregistrer'}
-                  </Button>
-                  <Button variant="secondary" icon={X} onClick={() => questionArticle.demander(() => setEditingItem(null))}>Annuler</Button>
-                </div>
-
                 {/* Zone de danger (01/12/2026) : on supprime seulement depuis la fiche */}
                 {editingItem !== 'new' && menu.some(m => m.id === editingItem) && (
                   <div className={s.dangerZone}>
@@ -889,10 +893,10 @@ export default function Menu() {
                   </div>
                 )}
               </div>
-            </Card>
-          )}
+            )}
+          </Dialog>
 
-          {menu.length === 0 && editingItem === null && (
+          {menu.length === 0 && (
             <Empty icon={Tag} title="La carte est vide"
               action={<Button icon={Plus} onClick={startNewItem}>Ajouter un article</Button>}>
               Les articles ajoutés ici apparaissent à la caisse et côté spectateurs.
@@ -901,7 +905,7 @@ export default function Menu() {
 
           {categories.map(cat => {
             const catItems = menu.filter(m => m.cat === cat.nom)
-            if (catItems.length === 0 && editingItem === null) return null
+            if (catItems.length === 0) return null
             const CatIcon = getIcon(cat.icon)
             return (
               <Card key={cat.id}>

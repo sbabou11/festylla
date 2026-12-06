@@ -101,7 +101,8 @@ function Overlay({ open, onClose, title, footer, kind, side = 'right', className
           </header>
         )}
         <div className={s.body}>{content.children}</div>
-        {content.footer && <footer className={s.foot}>{content.footer}</footer>}
+        {/* footer peut être une fonction (06/12/2026) : elle reçoit fermer(), pour qu'« Annuler » pose la même question que la croix */}
+        {content.footer && <footer className={s.foot}>{typeof content.footer === 'function' ? content.footer(fermer) : content.footer}</footer>}
       </div>
       {question}
     </div>,
