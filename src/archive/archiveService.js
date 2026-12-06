@@ -14,6 +14,7 @@ import {
   collection, doc, getDoc, getDocs, writeBatch, setDoc, deleteDoc,
   Timestamp, GeoPoint, Bytes, serverTimestamp, withArchiveWrites,
 } from 'firebase/firestore'
+import { getCountFromServer } from 'firebase/firestore'
 import { ref as sref, listAll, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage'
 import { db, storage } from '../firebase/config'
 import {
@@ -246,4 +247,35 @@ export async function restoreArchive(file, { onProgress } = {}) {
   }
   step(onProgress, 'Terminé', 1)
   return manifest
+}
+
+// ── 5. Suppression sûre d'un événement d'essai (maquette validée le 01/12/2026) ──────────
+// « Supprimer » efface vraiment, mais seulement un événement sans aucune pièce comptable ni argent.
+// Sinon on passe par l'archive (ZIP vérifié avant effacement).
+const PIECES = ['transactions', 'commandes', 'reservations', 'finances', 'cachets', 'billetterie-recus', 'clotures', 'codes']
+export async function etatSuppressionEvenement(evt) {
+  const nb = async (name) => (await getCountFromServer(collection(db, 'events', evt.id, name))).data().count
+  const [pieces, specs, articles, equipe, carte] = await Promise.all([
+    Promise.all(PIECES.map(nb)).then(l => l.reduce((a, n) => a + n, 0)),
+    getDocs(collection(db, 'events', evt.id, 'spectateurs')),
+    nb('menu'), nb('staff'),
+    getDoc(doc(db, 'events', evt.id, 'settings', 'carte')),
+  ])
+  const avecArgent = specs.docs.filter(d => (Number(d.data().solde) || 0) !== 0)
+  return {
+    actif: !!evt.actif,
+    operations: pieces,
+    comptes: specs.size,
+    comptesArgent: avecArgent.length,
+    totalArgent: avecArgent.reduce((a, d) => a + (Number(d.data().solde) || 0), 0),
+    articles, equipe,
+    stands: (carte.exists() && (carte.data().stands || []).length) || 0,
+  }
+}
+export const evenementSupprimable = (e) => !!e && !e.actif && e.operations === 0 && e.comptesArgent === 0
+
+export async function supprimerEvenementEssai(evt, { onProgress } = {}) {
+  const e = await etatSuppressionEvenement(evt)
+  if (!evenementSupprimable(e)) throw new Error("Cet événement est actif ou contient des opérations : utilisez « Archiver ».")
+  await purgeEvent(evt.id, { onProgress })
 }

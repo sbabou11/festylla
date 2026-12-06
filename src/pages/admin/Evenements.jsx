@@ -11,6 +11,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import clsx from 'clsx'
 import useEventStore, { isArchiveEvent } from '../../store/useEventStore'
 import { ArchiveDialog, RestoreDialog, RemoveArchiveDialog, SecuriteDialog } from './evenements/ArchiveDialogs'
+import { etatSuppressionEvenement, evenementSupprimable, supprimerEvenementEssai, buildArchive, downloadBlob } from '../../archive/archiveService'
 import LiaisonsDialog from './evenements/LiaisonsDialog'
 import Calendrier, { PastilleConservation } from './evenements/Calendrier'
 import { compressImage } from '../../utils/imageUtils'
@@ -21,6 +22,7 @@ import { friendlyError } from '../../utils/errors'
 import {
   Plus, Pencil, Trash2, Copy, X, Save,
   Calendar, MapPin, CheckCircle, ArrowRight, Upload, Info, Archive, Eye, FolderOpen, Shield, Link2,
+  Check, Download, AlertTriangle,
 } from 'lucide-react'
 import { Button, Empty, Skeleton, Dialog, HoldButton, Field, focusFirstInvalid, toast } from '../../ui'
 import s from './evenements/evenements.module.css'
@@ -55,7 +57,7 @@ const EventIcon = ({ event, size = 'md' }) => {
 }
 
 // ── Carte événement ──────────────────────────────────────────────
-const EventCard = ({ event, isActive, onSelect, onEdit, onDelete, onDuplicate, onArchive, onCloseArchive, onSecurite, onLiaisons, isMobile }) => {
+const EventCard = ({ event, isActive, onSelect, onEdit, onDuplicate, onArchive, onCloseArchive, onSecurite, onLiaisons, isMobile }) => {
   const couleur = event.couleur || '#1a6b7a'
   const archived = isArchiveEvent(event)
   return (
@@ -119,8 +121,6 @@ const EventCard = ({ event, isActive, onSelect, onEdit, onDelete, onDuplicate, o
           aria-label={`Sécurité de ${event.nom}`} onClick={() => onSecurite(event)}/>
         <Button variant="secondary" size="sm" icon={Archive} iconOnly={isMobile} className={s.pushRight}
           aria-label={`Archiver ${event.nom}`} title="Télécharger une archive, puis supprimer si besoin" onClick={() => onArchive(event)}>Archiver</Button>
-        <Button variant="danger" size="sm" icon={Trash2} iconOnly
-          aria-label={`Supprimer ${event.nom}`} onClick={() => onDelete(event)}/>
       </div>
       )}
     </article>
@@ -128,7 +128,7 @@ const EventCard = ({ event, isActive, onSelect, onEdit, onDelete, onDuplicate, o
 }
 
 // ── Formulaire ──────────────────────────────────────────────────
-const EventForm = ({ initial, onSave, onCancel, isMobile }) => {
+const EventForm = ({ initial, onSave, onCancel, isMobile, onSupprimer }) => {
   const { theme } = useAppStore()
   const [form, setForm] = useState({
     nom:         initial?.nom         || '',
@@ -275,6 +275,20 @@ const EventForm = ({ initial, onSave, onCancel, isMobile }) => {
         </Button>
         <Button variant="secondary" icon={X} onClick={onCancel} block={isMobile}>Annuler</Button>
       </div>
+
+      {/* Zone de danger (01/12/2026) : on supprime seulement depuis la fiche */}
+      {initial && onSupprimer && (
+        <div className={s.dangerZone}>
+          <span className={s.dangerLabel}>Zone de danger</span>
+          <div className={s.dangerRow}>
+            <div>
+              <b>Supprimer cet événement</b>
+              <small>Seulement un événement d'essai, sans aucune opération. Sinon, utilisez « Archiver ».</small>
+            </div>
+            <Button variant="danger" icon={Trash2} onClick={() => onSupprimer(initial)}>Supprimer l'événement…</Button>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -282,7 +296,7 @@ const EventForm = ({ initial, onSave, onCancel, isMobile }) => {
 // ── Page principale ──────────────────────────────────────────────
 export default function Evenements() {
   const { events, currentEventId, eventLoading, watchEvents,
-          selectEvent, createEvent, updateEvent, deleteEvent, duplicateEvent } = useEventStore()
+          selectEvent, createEvent, updateEvent, duplicateEvent } = useEventStore()
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing]   = useState(null)
   const { isMobile }            = useBreakpoint()
@@ -313,19 +327,42 @@ export default function Evenements() {
     setEditing(null)
   }
 
-  const handleDelete = (evt) => setPendingDel(evt)
-  const removeEvent = async (evt) => {
+  // Suppression sûre (maquette validée le 01/12/2026) : { evt, etat, progress, copie }
+  // « Supprimer » efface vraiment un événement d'essai ; sinon « Archiver » (il ne sert plus à masquer)
+  const handleDelete = async (evt) => {
+    setPendingDel({ evt, etat: null })
     try {
-      await deleteEvent(evt.id)
-      toast.success(`« ${evt.nom} » supprimé`)
+      const etat = await etatSuppressionEvenement({ ...evt, actif: evt.actif || evt.id === currentEventId })
+      setPendingDel(x => x && x.evt.id === evt.id ? { ...x, etat } : x)
     } catch (e) {
-      toast.error(friendlyError(e, `« ${evt.nom} » n'a pas été supprimé.`), { action: { label: 'Réessayer', onClick: () => removeEvent(evt) } })
+      setPendingDel(null)
+      toast.error(friendlyError(e, "Impossible de vérifier cet événement. Réessayez."))
     }
   }
-  const confirmDelete = () => {
-    const evt = pendingDel
-    setPendingDel(null)
-    if (evt) removeEvent(evt)
+  const telechargerCopie = async () => {
+    const evt = pendingDel?.evt
+    if (!evt) return
+    setPendingDel(x => ({ ...x, copie: true }))
+    try {
+      const { blob, fileName } = await buildArchive(evt.id, { onProgress: p => setPendingDel(x => x && ({ ...x, progress: p })) })
+      downloadBlob(blob, fileName)
+      toast.success('Copie téléchargée')
+    } catch (e) { toast.error(friendlyError(e, "La copie n'a pas pu être créée.")) }
+    finally { setPendingDel(x => x && ({ ...x, copie: false, progress: null })) }
+  }
+  const confirmDelete = async () => {
+    const evt = pendingDel?.evt
+    if (!evt) return
+    setPendingDel(x => ({ ...x, busy: true }))
+    try {
+      await supprimerEvenementEssai({ ...evt, actif: evt.actif || evt.id === currentEventId }, { onProgress: p => setPendingDel(x => x && ({ ...x, progress: p })) })
+      setPendingDel(null)
+      setEditing(null)
+      toast.success(`« ${evt.nom} » supprimé`)
+    } catch (e) {
+      setPendingDel(x => x && ({ ...x, busy: false, progress: null }))
+      toast.error(friendlyError(e, `« ${evt.nom} » n'a pas été entièrement supprimé : relancez pour terminer.`))
+    }
   }
 
   const handleDuplicate = (evt) => { setCopyTried(false); setCopy({ evt, nom: `${evt.nom} — Copie` }) }
@@ -384,7 +421,7 @@ export default function Evenements() {
 
       {/* Formulaires */}
       {showForm && <EventForm onSave={handleCreate} onCancel={() => setShowForm(false)} isMobile={isMobile}/>}
-      {editing   && <EventForm initial={editing} onSave={handleUpdate} onCancel={() => setEditing(null)} isMobile={isMobile}/>}
+      {editing   && <EventForm initial={editing} onSave={handleUpdate} onCancel={() => setEditing(null)} isMobile={isMobile} onSupprimer={handleDelete}/>}
 
       {/* Liste */}
       {visible.length === 0 && !showForm && !editing ? (
@@ -401,7 +438,6 @@ export default function Evenements() {
               isActive={evt.id === currentEventId}
               onSelect={selectEvent}
               onEdit={setEditing}
-              onDelete={handleDelete}
               onDuplicate={handleDuplicate}
               onArchive={setArchiving}
               onCloseArchive={setClosingArch}
@@ -466,17 +502,69 @@ export default function Evenements() {
       <SecuriteDialog event={securite} onClose={() => setSecurite(null)}/>
       <LiaisonsDialog event={liaisons} onClose={() => setLiaisons(null)}/>
 
-      {/* Suppression (irréversible côté interface) */}
-      <Dialog open={!!pendingDel} onClose={() => setPendingDel(null)} title="Supprimer cet événement ?"
-        footer={<>
-          <Button variant="secondary" onClick={() => setPendingDel(null)}>Annuler</Button>
-          <HoldButton tone="danger" icon={Trash2} onConfirm={confirmDelete}>Maintenir pour supprimer</HoldButton>
-        </>}>
-        <p className={s.dialogText}>
-          Masquer <b>« {pendingDel?.nom} »</b> ? L'événement disparaît de la liste mais ses données restent dans la base.
-          Pour les effacer vraiment, utilisez plutôt « Archiver ».
-        </p>
-      </Dialog>
+      {/* Suppression sûre d'un événement (maquette validée le 01/12/2026) */}
+      {(() => {
+        const d = pendingDel
+        const e = d?.etat
+        const ok = evenementSupprimable(e)
+        const occupe = !!(d?.busy || d?.copie)
+        return (<>
+          <Dialog open={!!e && ok} onClose={() => !occupe && setPendingDel(null)} title={`Supprimer « ${d?.evt.nom || ''} » ?`}
+            footer={<>
+              <Button variant="secondary" onClick={() => setPendingDel(null)} disabled={occupe}>Garder l'événement</Button>
+              <HoldButton tone="danger" icon={Trash2} duration={3000} disabled={occupe} onConfirm={confirmDelete}>
+                Maintenir 3 s pour supprimer l'événement
+              </HoldButton>
+            </>}>
+            {e && (
+              <div className={s.dialogStack}>
+                <div>
+                  <span className={s.label}>Sera effacé de la base</span>
+                  <ul className={s.supprListe}>
+                    <li><X size={14} aria-hidden="true"/> La carte : {e.articles} article{e.articles > 1 ? 's' : ''}{e.stands ? `, ${e.stands} stand${e.stands > 1 ? 's' : ''}` : ''}, leurs photos</li>
+                    {e.equipe > 0 && <li><X size={14} aria-hidden="true"/> L'équipe de cet événement : {e.equipe} personne{e.equipe > 1 ? 's' : ''}</li>}
+                    {e.comptes > 0 && <li><X size={14} aria-hidden="true"/> {e.comptes} compte{e.comptes > 1 ? 's' : ''} d'essai vide{e.comptes > 1 ? 's' : ''}</li>}
+                    <li><X size={14} aria-hidden="true"/> Les réglages et les liaisons (clés des sites)</li>
+                  </ul>
+                </div>
+                <div>
+                  <span className={s.label}>Vérifié</span>
+                  <ul className={clsx(s.supprListe, s.supprOk)}>
+                    <li><Check size={14} aria-hidden="true"/> Aucune opération (recharge, vente, remboursement, don, dépense)</li>
+                    <li><Check size={14} aria-hidden="true"/> Aucun compte avec de l'argent</li>
+                  </ul>
+                </div>
+                {d.progress
+                  ? <p className={s.dialogHint} role="status">{d.progress.label}…</p>
+                  : <div><Button variant="secondary" size="sm" icon={Download} onClick={telechargerCopie} disabled={occupe}>Télécharger une copie (archive ZIP)</Button></div>}
+              </div>
+            )}
+          </Dialog>
+          <Dialog open={!!e && !ok} onClose={() => setPendingDel(null)} title={`Impossible de supprimer « ${d?.evt.nom || ''} »`}
+            footer={<>
+              <Button variant="secondary" onClick={() => setPendingDel(null)}>Fermer</Button>
+              {e && !e.actif && <Button icon={Archive} onClick={() => { const evt = d.evt; setPendingDel(null); setEditing(null); setArchiving(evt) }}>Archiver…</Button>}
+            </>}>
+            {e && (
+              <div className={s.dialogStack}>
+                <div className={s.supprRefus}>
+                  <AlertTriangle size={16} aria-hidden="true"/>
+                  <div>
+                    {e.actif && <p><b>C'est l'édition active</b> : les stands, la billetterie et la borne l'utilisent en ce moment.</p>}
+                    {e.operations > 0 && <p><b>{e.operations.toLocaleString('fr-FR')} opération{e.operations > 1 ? 's' : ''}{e.comptes ? ` et ${e.comptes.toLocaleString('fr-FR')} compte${e.comptes > 1 ? 's' : ''}` : ''}</b> : ce sont des pièces comptables à garder 10 ans.</p>}
+                    {e.comptesArgent > 0 && <p><b>{e.comptesArgent} compte{e.comptesArgent > 1 ? 's ont' : ' a'} encore de l'argent</b> (au total {(e.totalArgent / 100).toFixed(2).replace('.', ',')} €).</p>}
+                  </div>
+                </div>
+                <p className={s.dialogText}>
+                  <b>Que faire :</b> {e.actif
+                    ? "activez d'abord une autre édition, puis revenez ici."
+                    : "utilisez « Archiver ». L'appli télécharge une archive ZIP complète, la vérifie, puis seulement efface l'événement de la base. Suivez le calendrier de conservation (remboursements, reversement à l'ONG, puis effacement)."}
+                </p>
+              </div>
+            )}
+          </Dialog>
+        </>)
+      })()}
     </div>
   )
 }
