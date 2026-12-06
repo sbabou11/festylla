@@ -50,3 +50,36 @@ describe('import de la carte', () => {
     expect(parseMenuRows([['Article', 'Stock'], ['Coca', 10]]).missingColumns).toEqual(['Prix (€)'])
   })
 })
+
+describe('mise à jour : une cellule vide ne change rien (06/12/2026)', () => {
+  const existing = [{ id: 'm1', nom: 'Mafé' }]
+  it('fichier « nom, prix » : seuls le nom et le prix changent', () => {
+    const { rows } = parseMenuRows([['Nom', 'Prix'], ['Mafé', '11']], existing)
+    expect(rows[0].existingId).toBe('m1')
+    expect(rows[0].patch).toEqual({ nom: 'Mafé', prix: 1100 })
+  })
+  it('cellules vides dans des colonnes présentes : rien de plus', () => {
+    const { rows } = parseMenuRows([['Nom', 'Prix', 'Allergènes', 'Composition', 'Stock'], ['Mafé', '11', '', '  ', '']], existing)
+    expect(rows[0].patch).toEqual({ nom: 'Mafé', prix: 1100 })
+  })
+  it('cellules remplies : mises à jour', () => {
+    const { rows } = parseMenuRows([['Nom', 'Prix', 'Allergènes', 'Stock'], ['Mafé', '11', 'Arachides', '30']], existing)
+    expect(rows[0].patch).toMatchObject({ allergenes: ['arachides'], stock: 30 })
+    expect(rows[0].patch).not.toHaveProperty('allergenesCustom')
+  })
+  it('stock illisible : inchangé, et le message le dit', () => {
+    const { rows } = parseMenuRows([['Nom', 'Prix', 'Stock'], ['Mafé', '11', 'beaucoup']], existing)
+    expect(rows[0].patch).not.toHaveProperty('stock')
+    expect(rows[0].warnings.join(' ')).toMatch(/inchangé/)
+  })
+  it('allergène non officiel sans colonne Autres : ajouté, pas remplacé', () => {
+    const { rows } = parseMenuRows([['Nom', 'Prix', 'Allergènes'], ['Mafé', '11', 'Piment fort']], existing)
+    expect(rows[0].ajoutAutres).toEqual(['Piment fort'])
+    expect(rows[0].patch).not.toHaveProperty('allergenesCustom')
+  })
+  it('nouvel article : valeurs par défaut comme avant', () => {
+    const { rows } = parseMenuRows([['Nom', 'Prix'], ['Yassa', '9']], existing)
+    expect(rows[0].existingId).toBe(null)
+    expect(rows[0].data).toMatchObject({ stock: 100, seuilAlerte: 10, allergenes: [] })
+  })
+})

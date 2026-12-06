@@ -6,7 +6,7 @@
  * - importMenuRows(rows, opts)       : crée ou met à jour les articles (et les catégories manquantes)
  * - generateImages(items, opts)      : génère les images une par une (3 à la fois)
  */
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore'
+import { collection, addDoc, serverTimestamp, arrayUnion } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { addMenuItem, updateMenuItem, uploadMenuItemPhoto } from '../firebase/service'
 import { ALLERGENES_UE } from '../utils/allergenes'
@@ -116,7 +116,9 @@ export async function importMenuRows(rows, { eventId, categories = [], duplicate
     onProgress?.({ label: `Articles : ${++k} / ${rows.length}`, ratio: k / rows.length })
     if (r.existingId) {
       if (duplicates === 'skip') continue
-      await updateMenuItem(r.existingId, r.data)
+      // 06/12/2026 : seulement ce que le fichier remplit ; le reste de l'article ne bouge pas
+      const patch = r.ajoutAutres?.length ? { ...r.patch, allergenesCustom: arrayUnion(...r.ajoutAutres) } : r.patch
+      await updateMenuItem(r.existingId, patch)
       done.push({ id: r.existingId, nom: r.data.nom, generateImage: r.generateImage, hadPhoto: !!r.existingPhoto })
     } else {
       const ref = await addMenuItem(r.data)

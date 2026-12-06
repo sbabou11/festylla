@@ -143,14 +143,14 @@ export default function MenuImportDialog({ open, onClose, menu, categories, even
             <table className={s.importTable}>
               <thead><tr><th>Ligne</th><th>Article</th><th>Catégorie</th><th>Prix</th><th>Stock</th><th>Allergènes</th><th>Image</th><th>État</th></tr></thead>
               <tbody>
-                {parsed.rows.map(r => (
+                {parsed.rows.map(r => { const maj = r.existingId && duplicates !== 'skip'; const inch = (k) => maj && !(k in r.patch); return (
                   <tr key={r.line} className={clsx(r.errors.length && s.rowBad)}>
                     <td>{r.line}</td>
-                    <td><strong>{r.data.nom || '—'}</strong>{r.data.description && <div className={s.importSub}>{r.data.description}</div>}</td>
-                    <td>{r.data.cat || '—'}</td>
+                    <td><strong>{r.data.nom || '—'}</strong>{!inch('description') && r.data.description && <div className={s.importSub}>{r.data.description}</div>}</td>
+                    <td>{inch('cat') ? <span className={s.importSub}>inchangée</span> : (r.data.cat || '—')}</td>
                     <td className={s.num}>{r.errors.some(e => /Prix/.test(e)) ? '—' : euros(r.data.prix)}</td>
-                    <td className={s.num}>{r.data.stock}</td>
-                    <td>{[...r.data.allergenes.map(labelAllergene), ...r.data.allergenesCustom].join(', ') || '—'}</td>
+                    <td className={s.num}>{inch('stock') ? <span className={s.importSub}>inchangé</span> : r.data.stock}</td>
+                    <td>{inch('allergenes') && inch('allergenesCustom') ? <span className={s.importSub}>inchangés</span> : ([...r.data.allergenes.map(labelAllergene), ...r.data.allergenesCustom].join(', ') || '—')}</td>
                     <td>{r.generateImage ? (r.existingPhoto ? 'Photo gardée' : 'Oui') : 'Non'}</td>
                     <td>
                       {r.errors.map((e, i) => <div key={i} className={s.importBad}><AlertTriangle size={12} aria-hidden="true"/> {e}</div>)}
@@ -158,7 +158,7 @@ export default function MenuImportDialog({ open, onClose, menu, categories, even
                       {r.warnings.map((w, i) => <div key={i} className={s.importWarn}><Info size={12} aria-hidden="true"/> {w}</div>)}
                     </td>
                   </tr>
-                ))}
+                ) })}
               </tbody>
             </table>
           </div>

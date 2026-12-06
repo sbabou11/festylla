@@ -90,7 +90,12 @@ const splitList = (v) => String(v ?? '').split(/[,;/\n]+/).map(x => x.trim()).fi
 /**
  * Contrôle les lignes lues (première ligne = titres).
  * existing : articles déjà dans la carte [{ id, nom }]
- * Renvoie { rows, missingColumns } ; chaque ligne : { line, data, errors, warnings, existingId, generateImage }
+ * Renvoie { rows, missingColumns } ; chaque ligne : { line, data, patch, ajoutAutres, errors, warnings, existingId, generateImage }
+ * - data  : l'article complet à créer (valeurs par défaut pour ce qui manque)
+ * - patch : pour un article déjà dans la carte (mode « Mettre à jour »), seulement ce que le fichier remplit.
+ *   Une colonne absente ou une cellule vide ne change rien (décision du 06/12/2026 : protège les allergènes).
+ * - ajoutAutres : allergènes non officiels trouvés dans la colonne Allergènes, ajoutés aux « Autres »
+ *   de l'article existant quand la colonne Autres allergènes est vide.
  */
 export function parseMenuRows(table, existing = []) {
   const [header, ...body] = table || []
@@ -103,6 +108,7 @@ export function parseMenuRows(table, existing = []) {
   const rows = []
   body.forEach((r, i) => {
     const get = (k) => (col[k] === undefined ? '' : r[col[k]])
+    const rempli = (k) => String(get(k) ?? '').trim() !== ''
     const line = i + 2
     if (!r || r.every(c => String(c ?? '').trim() === '')) return
     // Ligne d'exemple du modèle oubliée : ignorée
@@ -123,10 +129,10 @@ export function parseMenuRows(table, existing = []) {
     const type = ['repas', 'boisson', 'eau'].find(t => typeRaw.startsWith(t)) || ''
     if (typeRaw && !type) warnings.push(`Consommation bénévole « ${get('type')} » non reconnue : laissée vide`)
 
-    const allergenes = [], autres = splitList(get('autres'))
+    const allergenes = [], autres = splitList(get('autres')), deplaces = []
     for (const a of splitList(get('allergenes'))) {
       const m = matchAllergen(a)
-      if (!m) { autres.push(a); warnings.push(`« ${a} » n'est pas l'un des 14 allergènes officiels : mis dans Autres allergènes`) }
+      if (!m) { autres.push(a); deplaces.push(a); warnings.push(`« ${a} » n'est pas l'un des 14 allergènes officiels : mis dans Autres allergènes`) }
       else {
         if (!m.exact) warnings.push(`« ${a} » compris comme « ${m.label} »`)
         if (!allergenes.includes(m.code)) allergenes.push(m.code)
@@ -140,24 +146,33 @@ export function parseMenuRows(table, existing = []) {
     if (nom && seen.has(key)) errors.push(`Doublon de la ligne ${seen.get(key)} dans le fichier`)
     else if (nom) seen.set(key, line)
 
-    rows.push({
-      line,
-      errors,
-      warnings,
-      existingId: nom ? byName.get(key) || null : null,
-      generateImage,
-      data: {
-        nom,
-        prix: prix ?? 0,
-        stock: stock.value,
-        cat: String(get('cat') ?? '').trim(),
-        seuilAlerte: seuil.value,
-        typeConsommation: type,
-        description: String(get('composition') ?? '').trim(),
-        allergenes,
-        allergenesCustom: [...new Set(autres)],
-      },
-    })
+    const existingId = nom ? byName.get(key) || null : null
+    const data = {
+      nom,
+      prix: prix ?? 0,
+      stock: stock.value,
+      cat: String(get('cat') ?? '').trim(),
+      seuilAlerte: seuil.value,
+      typeConsommation: type,
+      description: String(get('composition') ?? '').trim(),
+      allergenes,
+      allergenesCustom: [...new Set(autres)],
+    }
+    // Mise à jour : seulement les cellules remplies et lisibles
+    const patch = { nom, prix: prix ?? 0 }
+    if (rempli('stock') && !stock.bad) patch.stock = stock.value
+    if (rempli('seuil') && !seuil.bad) patch.seuilAlerte = seuil.value
+    if (rempli('cat')) patch.cat = data.cat
+    if (rempli('type') && type) patch.typeConsommation = type
+    if (rempli('composition')) patch.description = data.description
+    if (rempli('allergenes')) patch.allergenes = allergenes
+    if (rempli('autres')) patch.allergenesCustom = data.allergenesCustom
+    const ajoutAutres = !rempli('autres') && deplaces.length ? [...new Set(deplaces)] : []
+    if (existingId) {
+      for (let w = 0; w < warnings.length; w++) warnings[w] = warnings[w].replace(': 100 retenu', ': inchangé').replace(': 10 retenu', ': inchangé').replace(': laissée vide', ': inchangée')
+    }
+
+    rows.push({ line, errors, warnings, existingId, generateImage, data, patch, ajoutAutres })
   })
   return { rows, missingColumns }
 }
