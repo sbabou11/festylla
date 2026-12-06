@@ -16,3 +16,18 @@
 .autre input { height: 46px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg2); color: var(--text); padding: 0 12px; font: inherit; font-size: 16px; }
 .err { margin: 0; color: var(--red); font-size: 14px; }
 .payer { width: 100%; }
+/* L'œil (06/12/2026) : cacher / afficher le solde, comme l'espace spectateur */
+.labRow { display: flex; align-items: center; gap: 6px; }
+.oeil { width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--nv-line); background: var(--nv-glass); color: inherit; }
+.oeil:focus-visible, .switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* Réglage « Cacher mon solde à l'ouverture » (Profil) */
+.reglage { display: flex; align-items: center; gap: 12px; background: var(--bg); border-radius: 14px; padding: 14px 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); margin-bottom: 12px; }
+.reglageIc { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--bg2); color: var(--text); }
+.reglageTxt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.reglageTxt b { font-size: 14px; color: var(--text); }
+.reglageTxt span { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.switch { position: relative; flex-shrink: 0; width: 44px; height: 26px; min-height: 0; padding: 0; border: none; border-radius: 13px; background: var(--border2); cursor: pointer; transition: background var(--dur-base) var(--ease); }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-sm); transition: transform var(--dur-base) var(--ease); }
+.switch[aria-checked='true'] { background: var(--brand); }
+.switch[aria-checked='true']::after { transform: translateX(18px); }

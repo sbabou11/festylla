@@ -56,7 +56,8 @@ import { useTheme } from '../../hooks/useTheme'
 import { Badge, Button, Dialog, Sheet, Jar, TimeRibbon, SuccessCheck, SessionBanner, toast } from '../../ui'
 import s from './benevole/BenevoleApp.module.css'
 import OngletRole, { useOngletRole, ROLE_ONGLET } from './benevole/OngletRole'
-import { usePorteMonnaie, CarteSolde, RechargerSheet, useRetourStripe } from './benevole/PorteMonnaie'
+import { usePorteMonnaie, CarteSolde, RechargerSheet, useRetourStripe, ReglageSoldeCache } from './benevole/PorteMonnaie'
+import useSoldeCache from '../../hooks/useSoldeCache'
 import RemboursementSolde, { LienRemboursement, useDemandesRemboursement } from '../../components/RemboursementSolde'
 
 const BRAND    = 'var(--brand)'
@@ -281,6 +282,8 @@ export default function BenevoleApp({ docIdProp, eventIdProp, onSwitchToStaff = 
   useEffect(() => { if (!roleEquipe && tab === 'role') setTabBrut('accueil') }, [roleEquipe, tab])
   // Écran 13 (24/11/2026) : solde du bénévole (porte-monnaie de type spectateur), recharge en ligne
   const porteMonnaie = usePorteMonnaie({ eventId, actif: !demo && !!benev, demo: !!demo })
+  // L'œil (06/12/2026, maquette validée) : même réglage que l'espace spectateur, gardé sur ce téléphone
+  const soldeVue = useSoldeCache()
   const [rechargeOuverte, setRechargeOuverte] = useState(false)
   useRetourStripe()
   const demandesRemb = useDemandesRemboursement(demo ? null : eventId, porteMonnaie.compte?.id)
@@ -641,7 +644,7 @@ export default function BenevoleApp({ docIdProp, eventIdProp, onSwitchToStaff = 
           benev ? (
             <div className={`nv-st ${s.stack}`}>
               {/* Écran 13 (24/11/2026) : mon solde, comme un spectateur ; les avantages s'y ajoutent */}
-              <CarteSolde pm={porteMonnaie} onRecharger={() => setRechargeOuverte(true)} onCommander={() => setTab('commander')}>
+              <CarteSolde pm={porteMonnaie} vue={soldeVue} onRecharger={() => setRechargeOuverte(true)} onCommander={() => setTab('commander')}>
                 {!demo && <LienRemboursement compte={porteMonnaie.compte} demandes={demandesRemb} onOpen={() => setRembOuvert(true)}/>}
               </CarteSolde>
               {/* Quoi de neuf (24/11/2026) : une fois par mise en ligne et par téléphone */}
@@ -823,6 +826,7 @@ export default function BenevoleApp({ docIdProp, eventIdProp, onSwitchToStaff = 
               quotaRestant={quotaRestant} TYPE_CFG={TYPE_CFG} BRAND={BRAND}
               setTab={setTab} benev={benev}
               solde={porteMonnaie.compte ? porteMonnaie.compte.solde || 0 : null} onRecharger={() => setRechargeOuverte(true)}
+              soldeCache={soldeVue.cache}
             />
           )}
 
@@ -854,6 +858,7 @@ export default function BenevoleApp({ docIdProp, eventIdProp, onSwitchToStaff = 
             <Lock size={18} aria-hidden="true"/> Verrouiller l'onglet « {ROLE_ONGLET[roleEquipe].label} »
           </button>
         )}
+        {tab === 'profil' && benev && porteMonnaie.compte && <ReglageSoldeCache vue={soldeVue} />}
         {tab === 'profil' && benev && (
           <BenevoleProfil
             benev={benev} BRAND={BRAND}

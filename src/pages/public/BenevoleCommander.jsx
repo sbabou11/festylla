@@ -29,6 +29,7 @@ export default function BenevoleCommander({
   textes = {},
   // Écran 13 (24/11/2026) : bénévole avec solde → toute la carte, avantages d'abord, le reste sur le solde
   solde, onRecharger,
+  soldeCache = false,   // l'œil de l'accueil (06/12/2026) : le solde suit, le prix à payer reste visible
 }) {
   const avecSolde = solde !== undefined
   const [recap, setRecap] = useState(false)
@@ -93,7 +94,7 @@ export default function BenevoleCommander({
           })}
         </div>
         {avecSolde && solde != null && (
-          <div className={s.soldeLigne}><span>Mon solde</span><b>{fmt(solde)}</b></div>
+          <div className={s.soldeLigne}><span>Mon solde</span><b>{soldeCache ? <span aria-label="Solde caché">••• €</span> : fmt(solde)}</b></div>
         )}
       </section>
 
@@ -206,7 +207,7 @@ export default function BenevoleCommander({
               <p className={s.err} role="alert">Solde insuffisant : il manque {fmt(manque)}.</p>
               <button type="button" className={s.btnPrimary} onClick={() => { setRecap(false); onRecharger?.() }}>Recharger</button>
             </>) : (<>
-              {solde != null && <div className={s.recapLigne}><span>Solde après</span><b>{fmt(solde - panier.totalPaye)}</b></div>}
+              {solde != null && <div className={s.recapLigne}><span>Solde après</span><b>{soldeCache ? <span aria-label="Solde caché">••• €</span> : fmt(solde - panier.totalPaye)}</b></div>}
               <p className={s.muted}>Vous recevez un code à 6 chiffres ; tapez-le à la borne, qui imprime un ticket par stand. Le solde est débité à ce moment-là.</p>
               <button type="button" className={s.btnPrimary} disabled={resaLoading}
                 onClick={async () => { await doCommande(); setRecap(false) }}>{resaLoading ? 'Envoi…' : 'Obtenir mon code'}</button>

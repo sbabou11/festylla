@@ -9,7 +9,7 @@
  */
 import React, { useEffect, useState } from 'react'
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore'
-import { CreditCard, ShoppingCart, Lock } from 'lucide-react'
+import { CreditCard, ShoppingCart, Lock, Eye, EyeOff } from 'lucide-react'
 import { db, auth } from '../../../firebase/config'
 import { apiFetch, openFirebaseSession } from '../../../firebase/session'
 import { fmt } from '../../../utils/helpers'
@@ -59,15 +59,29 @@ const libelle = (t) => t.type === 'credit'
   ? (t.moyen === 'en-ligne' ? 'Recharge en ligne' : `Recharge billetterie · ${t.moyen === 'cb' ? 'carte' : 'espèces'}`)
   : (t.label || 'Achat').replace(/^Commande #\d+ (\(code \d+\) )?— /, '')
 
-/** Carte « Mon solde » de l'accueil */
-export function CarteSolde({ pm, onRecharger, onCommander, children }) {
+/** Solde caché (06/12/2026, comme l'espace spectateur) : « ••• € », lu « solde caché » */
+export function SoldeMasque() {
+  return <span aria-label="Solde caché"><span aria-hidden="true">•••</span><small aria-hidden="true"> €</small></span>
+}
+
+/** Carte « Mon solde » de l'accueil. vue = useSoldeCache() (l'œil, maquette validée le 06/12/2026) */
+export function CarteSolde({ pm, vue, onRecharger, onCommander, children }) {
+  const cache = !!vue?.cache
   if (pm.erreur) return <section className={`nv-glass ${s.carte}`}><p className={s.mu}>{pm.erreur}</p></section>
   if (!pm.compte) return null
   const derniers = pm.mouvements.filter(t => t.type === 'credit' || t.type === 'debit').slice(0, 3)
   return (
     <section className={`nv-glass ${s.carte}`} aria-label="Mon solde">
-      <span className={s.mu}>Mon solde</span>
-      <span className={`nv-big ${s.solde}`}>{fmt(pm.compte.solde || 0)}</span>
+      <div className={s.labRow}>
+        <span className={s.mu}>Mon solde</span>
+        {vue && (
+          <button type="button" className={`${s.oeil} nv-press`} onClick={vue.basculer}
+            aria-label={cache ? 'Afficher le solde' : 'Cacher le solde'} aria-pressed={cache}>
+            {cache ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+          </button>
+        )}
+      </div>
+      <span className={`nv-big ${s.solde}`}>{cache ? <SoldeMasque /> : fmt(pm.compte.solde || 0)}</span>
       <p className={s.mu}>À dépenser sur toute la carte, comme un spectateur. Remboursable, ou à donner à l'ONG Ylla.</p>
       <div className={s.duo}>
         <button type="button" className="nv-btn nv-press" onClick={onRecharger}><CreditCard size={18} aria-hidden="true" /> Recharger</button>
@@ -78,12 +92,27 @@ export function CarteSolde({ pm, onRecharger, onCommander, children }) {
       {derniers.length > 0 && (
         <div className={s.liste}>
           {derniers.map((t, i) => (
-            <div key={i} className={s.ligne}><span>{libelle(t)}</span><b>{signe(t)}{fmt(t.montant || 0)}</b></div>
+            <div key={i} className={s.ligne}><span>{libelle(t)}</span><b>{cache ? '••• €' : `${signe(t)}${fmt(t.montant || 0)}`}</b></div>
           ))}
         </div>
       )}
       <span className={`${s.mu} ${s.centre}`}>N° de porte-monnaie : {pm.compte.id}</span>
     </section>
+  )
+}
+
+/** Réglage « Cacher mon solde à l'ouverture » (onglet Profil, 06/12/2026) */
+export function ReglageSoldeCache({ vue }) {
+  return (
+    <div className={s.reglage}>
+      <span className={s.reglageIc}><EyeOff size={20} aria-hidden="true" /></span>
+      <span className={s.reglageTxt}>
+        <b id="reg-solde-cache-bv">Cacher mon solde à l'ouverture</b>
+        <span>Gardé sur ce téléphone. L'œil de l'accueil l'affiche d'un appui.</span>
+      </span>
+      <button type="button" role="switch" aria-checked={vue.cacherOuverture} aria-labelledby="reg-solde-cache-bv" className={s.switch}
+        onClick={() => vue.setCacherOuverture(!vue.cacherOuverture)} />
+    </div>
   )
 }
 
