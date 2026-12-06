@@ -15,6 +15,7 @@ import useAppStore from '../../../store/useAppStore'
 import useEventStore from '../../../store/useEventStore'
 import { getTs } from '../../../utils/dailyKpis'
 import { fmt } from '../../../utils/helpers'
+import { seuilAlerteDe } from '../../../menu/seuilAlerte'
 import { Card, Stat, Table, Empty, Badge, Button, Skeleton, AnimatedNumber } from '../../../ui'
 import s from './Accueil.module.css'
 
@@ -95,7 +96,7 @@ export function StocksBlock({ go }) {
     ;(menu || []).forEach(m => {
       const stock = Number(m.stock || 0)
       if (stock <= 0) r.push(m)
-      else if (stock <= Number(m.seuilAlerte ?? 10)) b.push(m)
+      else if (stock <= seuilAlerteDe(m)) b.push(m)
     })
     return { ruptures: r, bas: b }
   }, [menu])
@@ -128,7 +129,7 @@ export function StocksBlock({ go }) {
         sections={sel ? nettoyer([{ label: 'Article', rows: [
           ['Catégorie', sel.cat || null],
           ['Prix', sel.prix != null ? fmt(sel.prix) : null],
-          ["Seuil d'alerte", String(sel.seuilAlerte ?? 10)],
+          ["Seuil d'alerte", String(seuilAlerteDe(sel))],
         ] }, { label: 'Pourquoi', content: <Note>{sel.out ? "L'article n'a plus de stock : il ne peut plus être vendu ni réservé." : "Le stock est passé sous le seuil d'alerte de l'article."}</Note> }]) : []}
         actions={go && sel ? <Button block variant="secondary" icon={ChevronRight} onClick={() => { setOpen(null); go('menu') }}>Ouvrir la carte</Button> : null} />
     </Card>

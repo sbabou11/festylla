@@ -1,3 +1,4 @@
+import { seuilAlerteDe } from '../menu/seuilAlerte'
 /**
  * utils/dashboardData.js — calculs du tableau de bord en direct
  * Une "journée festival" va de 6h à 6h le lendemain (les soirées passent minuit).
@@ -181,7 +182,7 @@ export function dashboardAlerts({ spectateurs = [], logs = [], menu = [] }) {
     const stock = m.stock || 0
     if (stock === 0) {
       alerts.push({ id: `rupture-${m.id || m.nom}`, tone: 'danger', page: 'menu', title: `${m.nom} en rupture`, stock: 0 })
-    } else if (stock <= (m.seuilAlerte || 10)) {
+    } else if (stock <= seuilAlerteDe(m)) {
       alerts.push({ id: `stock-${m.id || m.nom}`, tone: 'warning', page: 'menu', title: `${m.nom} · stock bas`, stock })
     }
   })

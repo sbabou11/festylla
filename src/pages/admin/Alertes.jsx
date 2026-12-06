@@ -12,6 +12,7 @@ import { AlertTriangle, CheckCircle, Bell, BellOff, ShieldCheck, Settings as Set
 import useAppStore  from '../../store/useAppStore'
 import useEventStore from '../../store/useEventStore'
 import { fmt } from '../../utils/helpers'
+import { seuilAlerteDe } from '../../menu/seuilAlerte'
 import { Button, Card, Badge, Stat, Dialog, Sheet, toast } from '../../ui'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import s from './alertes/alertes.module.css'
@@ -138,7 +139,7 @@ function detectAnomalies(spectateurs, logs, reservations, menu = [], SEUILS = DE
   // 6. Articles en rupture ou sous seuil
   menu.forEach(m => {
     const stock  = m.stock || 0
-    const seuil  = m.seuilAlerte || SEUILS.stockBasSeuilDefaut
+    const seuil  = seuilAlerteDe(m, Number(SEUILS.stockBasSeuilDefaut) || 10)
     if (stock === 0 && SEUILS.detectRuptureStock) {
       anomalies.push({
         // Correction (20/11/2026) : chaque alerte de stock a son identifiant, pour s'acquitter une par une

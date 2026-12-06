@@ -12,6 +12,7 @@ import React from 'react'
 import clsx from 'clsx'
 import { Plus, Minus } from 'lucide-react'
 import { fmt } from '../../../utils/helpers'
+import { seuilAlerteDe } from '../../../menu/seuilAlerte'
 import s from './pos.module.css'
 
 // Couleur de tuile stable par catégorie (pas d'emoji : initiales de l'article)
@@ -40,7 +41,7 @@ export default function ProductGrid({ items, qtys, onAdd, onRemove, onInfo, big 
           const qty     = qtys[m.id] || 0
           const rupture = stock === 0
           const full    = qty >= stock
-          const low     = !rupture && stock <= (m.seuilAlerte || 10)
+          const low     = !rupture && stock <= seuilAlerteDe(m)
           const photo   = m.photoUrl || m.image
           return (
             <div key={m.id} className={clsx(s.pgCard, qty > 0 && s.pgCardOn, rupture && s.pgCardOut)}>
@@ -78,7 +79,7 @@ export default function ProductGrid({ items, qtys, onAdd, onRemove, onInfo, big 
         const qty     = qtys[m.id] || 0
         const rupture = stock === 0
         const full    = qty >= stock
-        const low     = !rupture && stock <= (m.seuilAlerte || 10)
+        const low     = !rupture && stock <= seuilAlerteDe(m)
         return (
           <div key={m.id} className={s.tileWrap}>
             <button

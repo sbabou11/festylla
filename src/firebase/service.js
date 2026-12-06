@@ -19,10 +19,10 @@ import { db }        from './config'
 import { nowStr, uid, makeResaCode, fmt } from '../utils/helpers'
 import { toCents } from '../utils/money'
 import { lireNumeroTicket } from '../menu/organiser'
+import { seuilAlerteDe } from '../menu/seuilAlerte'
 import { arrondiDe, LIBELLE_ARRONDI, BENEFICIAIRE, commandeToutRemboursee, LIBELLE_ARRONDI_RENDU } from '../utils/dons'
 import { CLE_RE } from '../utils/reseau'
 
-const SEUIL_STOCK = 10
 
 // ── Lecture de l'eventId — TOUJOURS depuis le localStorage ──────────
 // Synchrone, fiable, pas de race condition
@@ -667,7 +667,8 @@ const checkStockAlertes = async (items) => {
       const snap = await getDoc(doc(db, 'events', getEventId(), 'menu', item.id))
       if (!snap.exists()) continue
       const stock = snap.data().stock || 0
-      if (stock <= SEUIL_STOCK) {
+      // Seuil propre à l'article (06/12/2026) : 0 = pas d'alerte « stock bas »
+      if (stock <= seuilAlerteDe(snap.data())) {
         await notif('ALERTE', `⚠️ Stock bas — ${item.nom}`,
           `Il ne reste que ${stock} unité${stock>1?'s':''} de "${item.nom}".`, {})
       }

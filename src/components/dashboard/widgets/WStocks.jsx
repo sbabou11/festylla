@@ -3,6 +3,7 @@
  *
  * Affiche les articles en rupture (stock = 0) et bas (stock <= seuilAlerte).
  */
+import { seuilAlerteDe } from '../../../menu/seuilAlerte'
 import React, { useMemo } from 'react'
 import { Package } from 'lucide-react'
 import useAppStore from '../../../store/useAppStore'
@@ -15,7 +16,7 @@ export default function WStocks() {
     const b = []
     ;(menu || []).forEach(m => {
       const stock = Number(m.stock || 0)
-      const seuil = Number(m.seuilAlerte ?? 10)
+      const seuil = seuilAlerteDe(m)
       if (stock <= 0) r.push(m)
       else if (stock <= seuil) b.push(m)
     })

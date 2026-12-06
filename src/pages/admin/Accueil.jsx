@@ -26,6 +26,7 @@ import useActionUsage from '../../hooks/useActionUsage'
 import useHomeLayout from '../../hooks/useHomeLayout'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { fmt } from '../../utils/helpers'
+import { seuilAlerteDe } from '../../menu/seuilAlerte'
 import { computeKPIs } from '../../utils/kpis'
 import { getTs } from '../../utils/dailyKpis'
 import { dayStats, hourlyFlow, topSellers, dashboardAlerts, txTime, dayStart } from '../../utils/dashboardData'
@@ -374,7 +375,7 @@ function buildAlertDetail(a, { spectateurs, allTx, menu }) {
       : a.id.startsWith('rupture-') ? "L'article n'a plus de stock." : "Le stock est passé sous le seuil d'alerte.")
     sections = [{ label: 'Article', rows: [
       ['Article', m?.nom || nom], ['Stock restant', a.stock != null ? String(a.stock) : null],
-      ["Seuil d'alerte", m ? String(m.seuilAlerte || 10) : null],
+      ["Seuil d'alerte", m ? String(seuilAlerteDe(m)) : null],
     ] }]
   }
   return { why: why.join(' '), sections }

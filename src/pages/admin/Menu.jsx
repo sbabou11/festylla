@@ -14,6 +14,7 @@ import {
 import useAppStore   from '../../store/useAppStore'
 import useEventStore from '../../store/useEventStore'
 import { fmt } from '../../utils/helpers'
+import { seuilAlerteDe } from '../../menu/seuilAlerte'
 import { friendlyError } from '../../utils/errors'
 import { Plus, Trash2, Pencil, X, Save, PackagePlus, FileSpreadsheet, GripVertical, ChevronUp, ChevronDown, Store, Layers, AlertTriangle, Tag, Check } from 'lucide-react'
 import { watchCarte, saveRayons, saveStands, saveEcocup, newId, standLabel } from '../../menu/carte'
@@ -39,7 +40,7 @@ const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`
 const stockBadge = (m) => {
   const stock = m.stock || 0
   if (stock === 0) return <Badge tone="danger">Rupture</Badge>
-  if (stock <= (m.seuilAlerte || 10)) return <Badge tone="warning">{m.stock}</Badge>
+  if (stock <= seuilAlerteDe(m)) return <Badge tone="warning">{m.stock}</Badge>
   return <Badge tone="brand">{m.stock}</Badge>
 }
 
@@ -290,7 +291,7 @@ export default function Menu() {
     // Affiche en euros (avec 2 décimales possibles). Pas de Math.round qui perdrait les centimes.
     setItemForm({
       nom:m.nom, prix:((m.prix||0)/100), stock:m.stock||0, cat:m.cat,
-      seuilAlerte:m.seuilAlerte??10, typeConsommation:m.typeConsommation||'', alcool: m.alcool === true, ecocup: m.ecocup === true,
+      seuilAlerte:seuilAlerteDe(m), typeConsommation:m.typeConsommation||'', alcool: m.alcool === true, ecocup: m.ecocup === true,
       vege: m.vege === true || m.vegan === true, vegan: m.vegan === true, halal: m.halal === true, halalCertificateur: m.halalCertificateur || '',
       description: m.description || '',
       nomEn: m.nomEn || '', descriptionEn: m.descriptionEn || '',
@@ -760,7 +761,8 @@ export default function Menu() {
                   </label>
                   <label className={s.field}>
                     <span className={s.label}>Seuil alerte stock</span>
-                    <input type="number" className={s.input} value={itemForm.seuilAlerte??10} onChange={e => setItemForm(f=>({...f,seuilAlerte:parseInt(e.target.value)||0}))}/>
+                    <input type="number" className={s.input} value={itemForm.seuilAlerte ?? ''} placeholder="10"
+                      onChange={e => { const v = parseInt(e.target.value, 10); setItemForm(f => ({ ...f, seuilAlerte: Number.isFinite(v) && v >= 0 ? v : null })) }}/>
                   </label>
                   <label className={s.field}>
                     <span className={s.label}>Consommation bénévole</span>
