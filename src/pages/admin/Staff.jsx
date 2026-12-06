@@ -493,7 +493,7 @@ export default function Staff() {
         {section === 'equipe' && !isMobile && (
           <Button icon={Plus} onClick={openNewMember}>Ajouter un membre</Button>
         )}
-        {section === 'roles' && editingRole === null && (
+        {section === 'roles' && (
           <Button icon={Plus} onClick={openNewRole}>Nouveau rôle</Button>
         )}
       </div>
@@ -799,8 +799,17 @@ export default function Staff() {
           </Card>
 
           {/* Formulaire rôle */}
-          {editingRole !== null && (
-            <Card className={s.formCard} title={editingRole==='new' ? 'Créer un rôle personnalisé' : 'Modifier le rôle'}>
+          {/* Fiche rôle dans une fenêtre au milieu de l'écran (maquette validée le 06/12/2026) */}
+          <Dialog saisie open={editingRole !== null} className={s.roleDialog}
+            onClose={() => { if (!savingRole) setEditingRole(null) }}
+            title={editingRole === 'new' ? 'Créer un rôle personnalisé' : `Modifier « ${(roles || []).find(x => x.id === editingRole)?.nom || 'le rôle'} »`}
+            footer={(fermer) => <>
+              <Button variant="secondary" icon={X} disabled={savingRole} onClick={fermer}>Annuler</Button>
+              <Button icon={Save} onClick={saveRole} loading={savingRole}>
+                {savingRole ? 'Sauvegarde…' : editingRole === 'new' ? 'Créer le rôle' : 'Enregistrer'}
+              </Button>
+            </>}>
+            {editingRole !== null && (
               <div ref={roleFormRef} className={s.form}>
                 {/* Nom */}
                 <Field label={<span className={s.label}>Nom du rôle</span>}
@@ -850,18 +859,12 @@ export default function Staff() {
                   </span>
                 </div>
 
-                <div className={s.formActions}>
-                  <Button icon={Save} onClick={saveRole} loading={savingRole}>
-                    {savingRole?'Sauvegarde…':editingRole==='new'?'Créer le rôle':'Enregistrer'}
-                  </Button>
-                  <Button variant="secondary" icon={X} onClick={() => setEditingRole(null)}>Annuler</Button>
-                </div>
               </div>
-            </Card>
-          )}
+            )}
+          </Dialog>
 
           {/* Liste rôles personnalisés */}
-          {(roles||[]).length === 0 && editingRole === null && (
+          {(roles||[]).length === 0 && (
             <Empty icon={Tags} title="Aucun rôle personnalisé"
               action={<Button icon={Plus} onClick={openNewRole}>Créer un rôle</Button>}>
               Les rôles que tu crées, avec leurs pages et permissions, apparaîtront ici.

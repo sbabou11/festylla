@@ -325,3 +325,6 @@
 .sheetFoot { display: flex; gap: var(--space-2); width: 100%; }
 .sheetFoot > * { flex: 1; }
 .dialogText { margin: 0; font-size: var(--fs-13); color: var(--text); line-height: 1.5; }
+
+/* Fiche rôle en fenêtre (06/12/2026) */
+div.roleDialog { max-width: 620px; }
