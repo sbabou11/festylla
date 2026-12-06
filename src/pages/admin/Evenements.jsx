@@ -373,7 +373,7 @@ export default function Evenements() {
   const handleDuplicate = (evt) => { setCopyTried(false); setCopy({ evt, nom: `${evt.nom} — Copie` }) }
   const duplicate = async (evt, nom) => {
     try {
-      await duplicateEvent(evt.id, { ...evt, nom, actif:false, id:undefined })
+      await duplicateEvent(evt.id, nom)
       toast.success(`« ${nom} » créé`)
     } catch (e) {
       toast.error(friendlyError(e, "La copie de l'événement n'a pas été créée."), { action: { label: 'Réessayer', onClick: () => duplicate(evt, nom) } })

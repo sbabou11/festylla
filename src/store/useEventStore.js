@@ -15,6 +15,9 @@ import {
 // Édition archivée remise en base pour consultation : jamais active, jamais modifiable
 export const isArchiveEvent = (e) => !!e?.archive?.readOnly
 
+// Champs de la fiche d'un événement repris par la duplication (ceux du formulaire)
+const CHAMPS_FICHE = ['description', 'date', 'dateFin', 'lieu', 'couleur', 'emoji', 'logoSrc']
+
 const useEventStore = create(
   persist(
     (set, get) => ({
@@ -117,19 +120,32 @@ const useEventStore = create(
       },
 
       // Dupliquer un événement (copie le menu et le staff)
-      duplicateEvent: async (sourceId, newData) => {
-        const newId = await get().createEvent(newData)
-        // Copier le menu
-        const menuSnap = await import('firebase/firestore').then(({ getDocs }) =>
-          getDocs(collection(db, 'events', sourceId, 'menu'))
-        )
-        const { getDocs } = await import('firebase/firestore')
-        const batch = (await import('firebase/firestore')).writeBatch(db)
-        menuSnap.docs.forEach(d => {
-          const ref = doc(collection(db, 'events', newId, 'menu'))
-          batch.set(ref, d.data())
-        })
-        await batch.commit()
+      // Dupliquer un événement (corrigé le 06/12/2026) :
+      // - de la fiche, seulement ce qu'on saisit dans le formulaire (jamais le reversement à l'ONG,
+      //   Event Manager, l'archive, la sécurité, l'objectif du jour ni les compteurs) ;
+      // - la carte entière : rayons et stands (settings/carte), catégories et articles, avec les mêmes
+      //   identifiants pour que chaque article reste rangé et garde son stand ; stock remis à 100 ;
+      // - rien d'autre : ni spectateurs, ni ventes, ni équipe.
+      duplicateEvent: async (sourceId, nom) => {
+        const src = (await getDoc(doc(db, 'events', sourceId))).data() || {}
+        const fiche = { nom }
+        for (const k of CHAMPS_FICHE) if (src[k] !== undefined && src[k] !== null) fiche[k] = src[k]
+        const newId = await get().createEvent(fiche)
+        const { writeBatch } = await import('firebase/firestore')
+        const [carte, cats, menu] = await Promise.all([
+          getDoc(doc(db, 'events', sourceId, 'settings', 'carte')),
+          getDocs(collection(db, 'events', sourceId, 'categories')),
+          getDocs(collection(db, 'events', sourceId, 'menu')),
+        ])
+        const ecritures = []
+        if (carte.exists()) ecritures.push([doc(db, 'events', newId, 'settings', 'carte'), carte.data()])
+        cats.docs.forEach(d => ecritures.push([doc(db, 'events', newId, 'categories', d.id), d.data()]))
+        menu.docs.forEach(d => ecritures.push([doc(db, 'events', newId, 'menu', d.id), { ...d.data(), stock: 100 }]))
+        for (let i = 0; i < ecritures.length; i += 450) {
+          const lot = writeBatch(db)
+          ecritures.slice(i, i + 450).forEach(([ref, data]) => lot.set(ref, data))
+          await lot.commit()
+        }
         return newId
       },
 
