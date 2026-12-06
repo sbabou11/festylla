@@ -482,13 +482,13 @@ export default function Menu() {
             { value:'stands',     label:'Stands',     count: stands.length },
           ]}
         />
-        {section === 'categories' && editingCat === null && currentEventId && (
+        {section === 'categories' && currentEventId && (
           <div className={s.toolbarActions}>
             <Button variant="secondary" icon={Layers} onClick={startNewRayon}>Nouveau rayon</Button>
             <Button icon={Plus} onClick={() => startNewCat()}>Nouvelle catégorie</Button>
           </div>
         )}
-        {section === 'categories' && editingCat === null && !currentEventId && (
+        {section === 'categories' && !currentEventId && (
           <Button icon={Plus} onClick={() => startNewCat()}>Nouvelle catégorie</Button>
         )}
         {section === 'stands' && currentEventId && (
@@ -506,8 +506,17 @@ export default function Menu() {
       {section === 'categories' && (
         <div className={s.list}>
           {/* Formulaire catégorie */}
-          {editingCat !== null && (
-            <Card className={s.formCard} title={editingCat === 'new' ? 'Créer une catégorie' : 'Modifier la catégorie'}>
+          {/* Fiche catégorie dans une fenêtre au milieu de l'écran (maquette validée le 06/12/2026) */}
+          <Dialog saisie open={editingCat !== null}
+            onClose={() => { if (!savingCat) setEditingCat(null) }}
+            title={editingCat === 'new' ? 'Créer une catégorie' : `Modifier « ${categories.find(c => c.id === editingCat)?.nom || 'la catégorie'} »`}
+            footer={(fermer) => <>
+              <Button variant="secondary" icon={X} disabled={savingCat} onClick={fermer}>Annuler</Button>
+              <Button icon={Save} onClick={saveCat} loading={savingCat}>
+                {savingCat ? 'Sauvegarde…' : editingCat === 'new' ? 'Créer' : 'Enregistrer'}
+              </Button>
+            </>}>
+            {editingCat !== null && (
               <div ref={catFormRef} className={s.form}>
                 <Field label={<span className={s.label}>Nom</span>}
                   error={catForm.nom.trim() ? null : 'Indique un nom pour cette catégorie'} valid={!!catForm.nom.trim()} showError={catTried}>
@@ -567,19 +576,13 @@ export default function Menu() {
                   </span>
                 </div>
 
-                <div className={s.formActions}>
-                  <Button icon={Save} onClick={saveCat} loading={savingCat}>
-                    {savingCat ? 'Sauvegarde…' : editingCat === 'new' ? 'Créer' : 'Enregistrer'}
-                  </Button>
-                  <Button variant="secondary" icon={X} onClick={() => setEditingCat(null)}>Annuler</Button>
-                </div>
               </div>
-            </Card>
-          )}
+            )}
+          </Dialog>
 
           {/* Liste catégories */}
           {catsLoading && <div className={s.loading}>Chargement des catégories…</div>}
-          {!catsLoading && categories.length === 0 && rayons.length === 0 && editingCat === null && (
+          {!catsLoading && categories.length === 0 && rayons.length === 0 && (
             <Empty icon={Tag} title="Aucune catégorie pour l'instant"
               action={<Button icon={Plus} onClick={() => startNewCat()}>Créer une catégorie</Button>}>
               Les catégories rangent les articles de ta carte, à la caisse comme côté spectateurs.
