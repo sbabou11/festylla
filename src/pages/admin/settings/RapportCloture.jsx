@@ -45,6 +45,10 @@ export default function RapportCloture({ currentEventId }) {
 
   useEffect(() => {
     setLoaded(false)
+    // 06/12/2026 : chaque événement repart des réglages par défaut (avant : ceux de l'événement
+    // précédent restaient si le nouveau n'en avait pas, puis y étaient enregistrés)
+    setRapportSections(buildDefaultSections())
+    setRapportCustomPages([])
     if (!currentEventId) return
     let cancelled = false
     getSettings(currentEventId).then(cfg => {

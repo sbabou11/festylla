@@ -207,13 +207,19 @@ export default function Alertes() {
   const [reglagesOpen, setReglagesOpen] = useState(false)
 
   useEffect(() => {
+    // 06/12/2026 : chaque événement repart des seuils par défaut (avant : ceux de l'événement précédent
+    // restaient si le nouveau n'en avait pas), et une réponse arrivée après un changement est ignorée
+    setSeuils(DEFAULT_SEUILS)
     if (!currentEventId) return
+    let annule = false
     getSettings(currentEventId).then(cfg => {
+      if (annule) return
       if (cfg?.alertSeuils && typeof cfg.alertSeuils === 'object') {
         // Merge avec DEFAULT_SEUILS pour ne pas perdre de nouvelles clés
         setSeuils({ ...DEFAULT_SEUILS, ...cfg.alertSeuils })
       }
     }).catch(() => {})
+    return () => { annule = true }
   }, [currentEventId])
 
   const handleSaveSeuils = async () => {
