@@ -11,6 +11,14 @@
 import { db } from '../firebase/config'
 import { doc, onSnapshot, setDoc } from 'firebase/firestore'
 
+/** Montant de la consigne (centimes), tel qu'enregistré, même 0 (06/12/2026, accord de l'organisateur) :
+ *  le 1 € par défaut ne sert que si aucun montant n'a été saisi. Le serveur lit déjà le vrai montant. */
+export const montantConsigne = (v) => {
+  if (v === null || v === undefined || v === '') return 100
+  const n = Math.round(Number(v))
+  return Number.isFinite(n) && n >= 0 ? n : 100
+}
+
 const carteRef = (evId) => doc(db, 'events', evId, 'settings', 'carte')
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
@@ -23,7 +31,7 @@ export function watchCarte(evId, cb, onError) {
     cb({
       rayons: [...(d.rayons || [])].sort((a, b) => (a.ordre || 0) - (b.ordre || 0)),
       stands: [...(d.stands || [])].sort((a, b) => (a.numero || 0) - (b.numero || 0)),
-      ecocup: { actif: d.ecocup?.actif === true, montant: Number(d.ecocup?.montant) || 100 },
+      ecocup: { actif: d.ecocup?.actif === true, montant: montantConsigne(d.ecocup?.montant) },
     })
   }, onError)
 }

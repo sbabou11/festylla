@@ -2815,7 +2815,8 @@ function Panier({ spec, cart, setCart, onTimeout, onBack, onTerminate, onConfirm
               <span style={{ fontWeight: 600 }}>− {(don / 100).toFixed(2)} €</span>
             </div>
           )}
-          {ecocup?.actif && gobelets > 0 && (<>
+          {/* 06/12/2026 : à 0 €, pas de ligne (rien à payer ni à rendre, comme le serveur) */}
+          {ecocup?.actif && Number(ecocup.montant) > 0 && gobelets > 0 && (<>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', fontSize: 14, color: COLORS.marine }}>
               <span>{tr('Gobelets consignés')}{consigne.nb ? ` · ${consigne.nb} × ${((ecocup.montant || 0) / 100).toFixed(2)} €` : ''}</span>
               <span style={{ fontWeight: 600 }}>{consigne.total ? `− ${(consigne.total / 100).toFixed(2)} €` : '0,00 €'}</span>

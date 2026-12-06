@@ -812,7 +812,9 @@ export default function Menu() {
                 <label className={s.checkAlcool}>
                   <input type="checkbox" checked={itemForm.ecocup === true} onChange={e => setItemForm(f => ({ ...f, ecocup: e.target.checked }))}/>
                   <span><b>Servi dans un gobelet consigné</b><br/>
-                    <small>{carte.ecocup?.actif
+                    <small>{carte.ecocup?.actif && !(carte.ecocup.montant > 0)
+                      ? 'La consigne est à 0 € : rien n’est ajouté au prix.'
+                      : carte.ecocup?.actif
                       ? `Prix affiché : ${(((parseFloat(itemForm.prix) || 0))).toFixed(2).replace('.', ',')} € + ${((carte.ecocup.montant || 0) / 100).toFixed(2).replace('.', ',')} € de consigne, rendue au retour du gobelet.`
                       : 'Activez d’abord les gobelets consignés dans l’onglet Stands.'}</small></span>
                 </label>
@@ -1179,20 +1181,26 @@ export default function Menu() {
 
 /** Réglage des gobelets consignés (écocup) : activés ou non, montant de la consigne */
 function EcocupReglage({ ecocup = { actif: false, montant: 100 }, onSave }) {
-  const [montant, setMontant] = useState(((ecocup.montant || 100) / 100).toFixed(2).replace('.', ','))
-  useEffect(() => { setMontant(((ecocup.montant || 100) / 100).toFixed(2).replace('.', ',')) }, [ecocup.montant])
-  const cents = () => Math.round((parseFloat(String(montant).replace(',', '.')) || 0) * 100)
+  // 06/12/2026 (accord de l'organisateur) : le vrai montant, même 0 ; cocher ou décocher ne le change plus
+  const affiche = (c) => ((c ?? 100) / 100).toFixed(2).replace('.', ',')
+  const [montant, setMontant] = useState(affiche(ecocup.montant))
+  useEffect(() => { setMontant(affiche(ecocup.montant)) }, [ecocup.montant])
+  // Saisie lisible et positive (0 compris), sinon null
+  const cents = () => {
+    const n = parseFloat(String(montant).replace(',', '.'))
+    return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null
+  }
   return (
     <div className={s.checkAlcool} style={{ display: 'grid', gap: 10, cursor: 'default' }}>
       <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
-        <input type="checkbox" checked={ecocup.actif === true} onChange={e => onSave({ actif: e.target.checked, montant: cents() })}/>
+        <input type="checkbox" checked={ecocup.actif === true} onChange={e => onSave({ actif: e.target.checked, montant: cents() ?? ecocup.montant })}/>
         <span><b>Gobelets consignés (écocup)</b><br/>
           <small>La consigne s'ajoute au premier achat d'une boisson servie en gobelet ; elle est rendue sur le solde quand le gobelet revient au bar (page « Gobelets »). Elle n'est pas une vente.</small></span>
       </label>
       <label style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <span>Consigne par gobelet</span>
         <input className={s.input} style={{ width: 110 }} inputMode="decimal" value={montant} onChange={e => setMontant(e.target.value)}
-          onBlur={() => { const c = cents(); if (c > 0 && c !== ecocup.montant) onSave({ actif: ecocup.actif, montant: c }) }}/>
+          onBlur={() => { const c = cents(); if (c === null) setMontant(affiche(ecocup.montant)); else if (c !== ecocup.montant) onSave({ actif: ecocup.actif, montant: c }) }}/>
         <span>€</span>
       </label>
     </div>
