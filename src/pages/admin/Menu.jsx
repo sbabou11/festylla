@@ -367,10 +367,10 @@ export default function Menu() {
         alcool: itemForm.alcool === true,
         // 28/11/2026 : servi dans un gobelet consigné (Stands › Écocup)
         ecocup: itemForm.ecocup === true,
-        // 29/11/2026 : régime déclaré par le stand (filtres alimentaires) ; halal seulement avec un certificateur
+        // 29/11/2026 : régime déclaré par le stand (filtres alimentaires)
         vege: itemForm.vege === true || itemForm.vegan === true,
         vegan: itemForm.vegan === true,
-        // 06/12/2026 : la case est gardée telle que cochée ; sans organisme, regimesDe() n'affiche pas « Halal »
+        // 06/12/2026 : « Halal » est montré dès que la case est cochée ; l'organisme est facultatif
         halal: itemForm.halal === true,
         halalCertificateur: itemForm.halal === true ? (itemForm.halalCertificateur || '').trim().slice(0, 80) : '',
         description: (itemForm.description || '').trim(),
@@ -862,15 +862,15 @@ export default function Menu() {
                   </label>
                   <label className={s.checkAlcool}>
                     <input type="checkbox" checked={itemForm.halal === true} onChange={e => setItemForm(f => ({ ...f, halal: e.target.checked }))}/>
-                    <span><b>Halal</b><br/><small>Seulement si le stand a une certification. Sans le nom de l'organisme, la mention n'est pas affichée.</small></span>
+                    <span><b>Halal</b><br/><small>Déclaré par le stand. Dès que la case est cochée, « Halal » est montré aux clients.</small></span>
                   </label>
                   {itemForm.halal === true && (
                     <input className={s.input} value={itemForm.halalCertificateur || ''} maxLength={80}
                       onChange={e => setItemForm(f => ({ ...f, halalCertificateur: e.target.value }))}
-                      placeholder="Organisme certificateur" aria-label="Organisme certificateur halal"/>
+                      placeholder="Organisme certificateur (facultatif)" aria-label="Organisme certificateur halal (facultatif)"/>
                   )}
                   {itemForm.halal === true && !(itemForm.halalCertificateur || '').trim() && (
-                    <span className={s.fieldHint} role="status">Sans organisme certificateur, « Halal » reste enregistré mais n'est pas montré aux clients.</span>
+                    <span className={s.fieldHint}>Facultatif : s'il est rempli, la fiche de l'article affiche « Halal · nom de l'organisme ».</span>
                   )}
                 </div>
 

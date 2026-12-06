@@ -4,7 +4,8 @@
  * Régimes déclarés par le stand sur chaque article (menu.vege, menu.vegan, menu.halal) et
  * filtre « Sans ces allergènes » sur les 14 allergènes INCO déjà saisis (menu.allergenes).
  * Liste indicative : on n'affiche jamais « sans gluten » (règlement UE 828/2014), seulement
- * « le stand n'a pas déclaré cet allergène ». Halal : seulement avec un certificateur.
+ * « le stand n'a pas déclaré cet allergène ». Halal : montré dès que le stand coche la case (choix de
+ * l'organisateur du 06/12/2026) ; l'organisme certificateur est facultatif et affiché s'il est saisi.
  * Les filtres choisis restent sur le téléphone (données sensibles, RGPD art. 9).
  */
 
@@ -16,13 +17,13 @@ export const REGIMES = [
 
 export const MENTION_INDICATIVE = "Liste indicative, renseignée par les stands. Traces possibles : en cas d'allergie, vérifiez au stand avant de commander."
 
-/** Régimes d'un article (un végan est aussi végétarien ; halal seulement s'il est certifié) */
+/** Régimes d'un article (un végan est aussi végétarien ; halal dès que la case est cochée) */
 export function regimesDe(m) {
   if (!m) return []
   const r = []
   if (m.vege === true || m.vegan === true) r.push('vege')
   if (m.vegan === true) r.push('vegan')
-  if (m.halal === true && String(m.halalCertificateur || '').trim()) r.push('halal')
+  if (m.halal === true) r.push('halal')
   return r
 }
 

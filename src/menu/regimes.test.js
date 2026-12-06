@@ -9,9 +9,10 @@ describe('filtres alimentaires', () => {
   it('un végan est aussi végétarien', () => {
     expect(regimesDe(accras)).toEqual(['vege', 'vegan'])
   })
-  it('halal seulement avec un certificateur', () => {
+  it('halal dès que la case est cochée, avec ou sans certificateur', () => {
     expect(regimesDe(mafe)).toContain('halal')
-    expect(regimesDe(yassa)).not.toContain('halal')
+    expect(regimesDe(yassa)).toContain('halal')
+    expect(regimesDe({ nom: 'Thiéboudienne', halal: false, halalCertificateur: 'AVS' })).not.toContain('halal')
   })
   it('sans filtre, tout passe', () => {
     expect(passeFiltres(yassa, { regimes: [], sans: [] })).toBe(true)
@@ -21,7 +22,8 @@ describe('filtres alimentaires', () => {
     expect(passeFiltres(mafe, { regimes: ['vege'], sans: [] })).toBe(false)
     expect(passeFiltres(mafe, { regimes: [], sans: ['arachides'] })).toBe(false)
     expect(passeFiltres(accras, { regimes: [], sans: ['arachides'] })).toBe(true)
-    expect(passeFiltres(yassa, { regimes: ['halal'], sans: [] })).toBe(false)
+    expect(passeFiltres(yassa, { regimes: ['halal'], sans: [] })).toBe(true)
+    expect(passeFiltres(accras, { regimes: ['halal'], sans: [] })).toBe(false)
   })
   it('compte les filtres', () => {
     expect(nbFiltres({ regimes: ['vege'], sans: ['lait', 'gluten'] })).toBe(3)
