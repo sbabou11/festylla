@@ -27,6 +27,7 @@ import { Button, Dialog, Sheet, Empty, Field, Skeleton, toast, focusFirstInvalid
 import { TYPES, fmtHour, fmtDate } from './artiste/artisteUtils'
 import { DroitsTab, ConsosTab, ResasTab, ProgrammeTab, SoldeArtiste, MouvementsSolde } from './artiste/ArtisteSections'
 import { usePorteMonnaie, RechargerSheet, useRetourStripe } from './benevole/PorteMonnaie'
+import useSoldeCache from '../../hooks/useSoldeCache'
 import RemboursementSolde, { LienRemboursement, useDemandesRemboursement } from '../../components/RemboursementSolde'
 import s from './artiste/EspaceArtiste.module.css'
 import { watchProgramme } from '../../programme/watchProgramme'
@@ -74,6 +75,8 @@ export default function EspaceArtiste() {
   // Solde des artistes (25/11/2026) : porte-monnaie de cet artiste inscrit, ouvert par le serveur
   // (api/session, mode « porte-monnaie ») ; recharge en ligne par carte, retour de Stripe
   const porteMonnaie = usePorteMonnaie({ eventId, actif: !!eventId && !!creneauId })
+  // L'œil (06/12/2026, maquette validée) : même choix que les espaces spectateur et bénévole sur ce téléphone
+  const soldeVue = useSoldeCache()
   useRetourStripe()
   // Remboursement du solde depuis l'espace (25/11/2026) : même parcours que les spectateurs
   const demandesRemb = useDemandesRemboursement(eventId, porteMonnaie.compte?.id)
@@ -456,7 +459,7 @@ export default function EspaceArtiste() {
         {/* Contenu : animation entre les onglets */}
         <PageTransition pageKey={tab}>
         {tab === 'droits' && (<>
-          <SoldeArtiste pm={porteMonnaie} onRecharger={() => setRechargeOuverte(true)} onCommander={() => setTab('commander')}>
+          <SoldeArtiste pm={porteMonnaie} vue={soldeVue} onRecharger={() => setRechargeOuverte(true)} onCommander={() => setTab('commander')}>
             <LienRemboursement compte={porteMonnaie.compte} demandes={demandesRemb} onOpen={() => setRembOuvert(true)}/>
           </SoldeArtiste>
           <DroitsTab av={av}
@@ -465,7 +468,7 @@ export default function EspaceArtiste() {
         </>)}
         {tab === 'consos' && (<>
           <ConsosTab consumptions={consumptions}/>
-          <MouvementsSolde pm={porteMonnaie}/>
+          <MouvementsSolde pm={porteMonnaie} cache={soldeVue.cache}/>
         </>)}
         {tab === 'commander' && (
           <BenevoleCommander menu={menuArtiste} categories={categories} carte={carte}
@@ -479,7 +482,8 @@ export default function EspaceArtiste() {
               ongletCodes: 'codes',
               epuise: 'Avantages atteints',
             }}
-            solde={porteMonnaie.compte ? porteMonnaie.compte.solde || 0 : null} onRecharger={() => setRechargeOuverte(true)}/>
+            solde={porteMonnaie.compte ? porteMonnaie.compte.solde || 0 : null} onRecharger={() => setRechargeOuverte(true)}
+            soldeCache={soldeVue.cache}/>
         )}
         {tab === 'codes' && (
           <>

@@ -5,7 +5,7 @@
  */
 import React, { useState } from 'react'
 import clsx from 'clsx'
-import { Gift, History, ShoppingCart, Bookmark, CalendarDays, Plus, Minus, AlertCircle, X, ChevronRight, CreditCard } from 'lucide-react'
+import { Gift, History, ShoppingCart, Bookmark, CalendarDays, Plus, Minus, AlertCircle, X, ChevronRight, CreditCard, Eye, EyeOff } from 'lucide-react'
 import { Badge, Button, Empty } from '../../../ui'
 import DetailSheet from '../../../components/DetailSheet'
 import { TYPES, consoOf, fmtHour, fmtDate, fmtDateShort } from './artisteUtils'
@@ -331,15 +331,30 @@ const libelleMvt = (t) => t.type === 'credit'
   : (t.label || 'Achat').replace(/^Commande #\d+ (\(code \d+\) )?— /, '')
 const signeMvt = (t) => (t.type === 'credit' ? '+ ' : '− ')
 
-/** Carte « Mon solde » de l'onglet Droits : solde, recharge en ligne, commande de toute la carte */
-export function SoldeArtiste({ pm, onRecharger, onCommander, children }) {
+// L'œil (06/12/2026, maquette validée) : « ••• € », lu « solde caché »
+const MASQUE = <span aria-label="Solde caché">••• €</span>
+
+/** Carte « Mon solde » de l'onglet Droits : solde, recharge en ligne, commande de toute la carte.
+ *  vue = useSoldeCache() (l'œil, même choix que les espaces spectateur et bénévole sur ce téléphone) */
+export function SoldeArtiste({ pm, vue, onRecharger, onCommander, children }) {
+  const cache = !!vue?.cache
   if (pm.erreur) return <section className={s.card}><h2 className={s.overline}>Mon solde</h2><p className={s.muted}>{pm.erreur}</p></section>
   if (!pm.compte) return null
   const derniers = pm.mouvements.filter(t => t.type === 'credit' || t.type === 'debit').slice(0, 3)
   return (
     <section className={s.card} aria-label="Mon solde">
-      <h2 className={s.overline}>Mon solde</h2>
-      <b style={{ font: '800 36px var(--font-display)', lineHeight: 1.1 }}>{fmtEur(pm.compte.solde)}</b>
+      <div className={s.soldeLab}>
+        <h2 className={s.overline}>Mon solde</h2>
+        {vue && (
+          <button type="button" className={clsx(s.headBtn, s.oeil)} onClick={vue.basculer}
+            aria-label={cache ? 'Afficher le solde' : 'Cacher le solde'} aria-pressed={cache}>
+            {cache ? <EyeOff size={18} aria-hidden="true"/> : <Eye size={18} aria-hidden="true"/>}
+          </button>
+        )}
+      </div>
+      <b style={{ font: '800 36px var(--font-display)', lineHeight: 1.1 }}>
+        {cache ? <span aria-label="Solde caché"><span aria-hidden="true">•••</span><small aria-hidden="true" style={{ fontSize: '.6em' }}> €</small></span> : fmtEur(pm.compte.solde)}
+      </b>
       <p className={s.muted}>À dépenser sur toute la carte, en plus de vos avantages. Remboursable 2 mois, ou à donner à l'ONG Ylla.</p>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         <Button icon={CreditCard} onClick={onRecharger}>Recharger</Button>
@@ -351,7 +366,7 @@ export function SoldeArtiste({ pm, onRecharger, onCommander, children }) {
         <div>
           {derniers.map((t, i) => (
             <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '7px 0', borderTop: i ? '1px solid var(--border)' : 0, fontSize: 'var(--fs-14)' }}>
-              <span>{libelleMvt(t)}</span><b>{signeMvt(t)}{fmtEur(t.montant)}</b>
+              <span>{libelleMvt(t)}</span><b>{cache ? MASQUE : `${signeMvt(t)}${fmtEur(t.montant)}`}</b>
             </div>
           ))}
         </div>
@@ -362,7 +377,7 @@ export function SoldeArtiste({ pm, onRecharger, onCommander, children }) {
 }
 
 /** Onglet Consos : mouvements du solde (recharges, achats), à part des consommations offertes */
-export function MouvementsSolde({ pm }) {
+export function MouvementsSolde({ pm, cache = false }) {
   const liste = (pm.mouvements || []).filter(t => t.type === 'credit' || t.type === 'debit')
   if (!pm.compte || liste.length === 0) return null
   return (
@@ -371,7 +386,7 @@ export function MouvementsSolde({ pm }) {
         {liste.map((t, i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '7px 0', borderTop: i ? '1px solid var(--border)' : 0, fontSize: 'var(--fs-14)' }}>
             <span>{libelleMvt(t)}<br/><span className={s.muted} style={{ fontSize: 'var(--fs-12)' }}>{t.date || ''} {t.heure ? t.heure.slice(0, 5) : ''}</span></span>
-            <b>{signeMvt(t)}{fmtEur(t.montant)}</b>
+            <b>{cache ? MASQUE : `${signeMvt(t)}${fmtEur(t.montant)}`}</b>
           </div>
         ))}
       </div>
