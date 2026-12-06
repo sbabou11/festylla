@@ -16,8 +16,9 @@ import {
   Wallet, Clock, Bookmark, CalendarDays, UtensilsCrossed,
   Plus, Minus, Undo2, ShoppingBag, ChevronRight, ChevronLeft, Mic, KeyRound, CreditCard, Lock, CheckCircle2, ArrowLeft, Globe, Banknote, Heart, UserRound,
   QrCode, MoreHorizontal, Euro, X, Check, Delete, ArrowLeftRight, Moon, Watch,
-  SlidersHorizontal, Leaf, Sprout, BadgeCheck, Info, Languages,
+  SlidersHorizontal, Leaf, Sprout, BadgeCheck, Info, Languages, Eye, EyeOff,
 } from 'lucide-react'
+import useSoldeCache from '../../hooks/useSoldeCache'
 import { REGIMES, regimesDe, passeFiltres, nbFiltres, lireFiltres, garderFiltres, MENTION_INDICATIVE } from '../../menu/regimes'
 import { ALLERGENES_UE, labelAllergene } from '../../utils/allergenes'
 import clsx from 'clsx'
@@ -114,6 +115,11 @@ const CODE_STATUS = {
   annule:     { get label() { return tr('Annulé') },               tone: 'neutral' },
 }
 
+/** Solde caché (06/12/2026) : « ••• € », lu « solde caché » par les lecteurs d'écran */
+function SoldeMasque() {
+  return <span className="nv-masque" aria-label={tr("Solde caché")}><span aria-hidden="true">•••</span><small aria-hidden="true"> €</small></span>
+}
+
 export default function SoldePage({ demo = null }) {
   useTheme()
   const params  = new URLSearchParams(window.location.search)
@@ -149,6 +155,8 @@ export default function SoldePage({ demo = null }) {
   // ce téléphone, langue du téléphone à la première ouverture
   const [anglais, setAnglais]         = useState(!!demo?.anglais)
   const [langue, setLangueBrute]      = useState(lireLangue)
+  // Cacher / afficher son solde (variante D, maquette validée le 06/12/2026) : gardé sur ce téléphone
+  const soldeVue = useSoldeCache()
   const setLangue = (l) => { setLangueBrute(l); garderLangue(l) }
   LANGUE.code = anglais ? langue : 'fr'
   const [tab, setTab]                 = useState(() => (params.get('recharge') || params.get('annule') ? 'recharger' : 'accueil'))
@@ -953,10 +961,17 @@ export default function SoldePage({ demo = null }) {
 
             <section ref={heroRef} className={sp.hero} aria-label={tr("Mon solde")}>
               {/* Toucher le solde ouvre son détail (23/11/2026, maquette validée) */}
-              <button type="button" className={clsx(sp.heroBtn, 'nv-press')} onClick={() => setCarteOuverte('solde')}
-                aria-label={tr("Mon solde : {v}. Voir le détail", { v: fmt(spec.solde || 0) })} aria-haspopup="dialog">
+              {/* L'œil (06/12/2026) : hors du bouton du solde, pour ne pas ouvrir le détail */}
+              <div className={sp.heroLabRow}>
                 <span className={sp.heroLab}>{tr("Mon solde")}</span>
-                <span className={clsx('nv-big', sp.heroBig)}><AnimatedNumber value={spec.solde || 0} format={montantGros} /></span>
+                <button type="button" className={clsx(sp.oeil, 'nv-press')} onClick={soldeVue.basculer}
+                  aria-label={soldeVue.cache ? tr("Afficher le solde") : tr("Cacher le solde")} aria-pressed={soldeVue.cache}>
+                  {soldeVue.cache ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </div>
+              <button type="button" className={clsx(sp.heroBtn, 'nv-press')} onClick={() => setCarteOuverte('solde')}
+                aria-label={soldeVue.cache ? tr("Mon solde est caché. Voir le détail") : tr("Mon solde : {v}. Voir le détail", { v: fmt(spec.solde || 0) })} aria-haspopup="dialog">
+                <span className={clsx('nv-big', sp.heroBig)}>{soldeVue.cache ? <SoldeMasque /> : <AnimatedNumber value={spec.solde || 0} format={montantGros} />}</span>
                 <span className={sp.chip}><Wallet size={16} aria-hidden="true" />{eventMeta?.nom ? `${eventMeta.nom} · ` : ''}{tr("Compte")} {spec.id}</span>
               </button>
             </section>
@@ -1109,6 +1124,13 @@ export default function SoldePage({ demo = null }) {
                   <span className="nv-rt"><b>{tr("Thème clair ou sombre")}</b><span>{tr("Touchez le bouton pour changer")}</span></span>
                   <ThemeToggle style={rond} />
                 </div>
+                {/* Cacher mon solde à l'ouverture (variante D, 06/12/2026) */}
+                <div className="nv-row">
+                  <span className="nv-ic neutre"><EyeOff size={20} aria-hidden="true" /></span>
+                  <span className="nv-rt"><b id="reg-solde-cache" className={sp.titreLong}>{tr("Cacher mon solde à l'ouverture")}</b><span>{tr("Gardé sur ce téléphone. L'œil de l'accueil l'affiche d'un appui.")}</span></span>
+                  <button type="button" role="switch" aria-checked={soldeVue.cacherOuverture} aria-labelledby="reg-solde-cache" className={sp.switch}
+                    onClick={() => soldeVue.setCacherOuverture(!soldeVue.cacherOuverture)} />
+                </div>
                 {anglais && (
                   <div className="nv-row">
                     <span className="nv-ic neutre"><Languages size={20} aria-hidden="true" /></span>
@@ -1140,7 +1162,7 @@ export default function SoldePage({ demo = null }) {
           {tab === 'historique' && (<>
             {barrePoussee(tr("Historique"), null, () => go('accueil'))}
             <div className={sp.histHead}>
-              <div className={clsx('nv-big', sp.histBig)}><AnimatedNumber value={spec.solde || 0} format={montantGros} /></div>
+              <div className={clsx('nv-big', sp.histBig)}>{soldeVue.cache ? <SoldeMasque /> : <AnimatedNumber value={spec.solde || 0} format={montantGros} />}</div>
               <div className="nv-mu">{tr("Solde actuel")}</div>
             </div>
             {choixBr.length > 0 && (choixBr.length > 3 ? (
